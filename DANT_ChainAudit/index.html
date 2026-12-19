@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DANT · Chain Audit</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:,">
+<script defer src="probe.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header>
+  <button id="brand" aria-label="All recording sets">
+    <svg width="38" height="32" viewBox="0 0 38 32" fill="none" aria-hidden="true">
+      <path d="M5 22L15 11M23 19L33 8" stroke="#49c9b5" stroke-width="2.8"/>
+      <path d="M15 11L23 19" stroke="#c5e7e9" stroke-width="2" stroke-dasharray="3 3"/>
+      <g fill="#103445" stroke="#6bebd2" stroke-width="2.4"><circle cx="5" cy="22" r="3.4"/><circle cx="15" cy="11" r="3.4"/><circle cx="23" cy="19" r="3.4"/><circle cx="33" cy="8" r="3.4"/></g>
+    </svg>
+    <span>DANT <b>Chain Audit</b></span>
+  </button>
+  <div id="crumb"></div><div class="grow"></div><span class="local"><i></i> Local only</span>
+  <button id="help">How to review</button>
+</header>
+<div id="message" role="alert" hidden></div>
+<main id="home" class="shell" hidden>
+  <div class="line wrap"><div><div class="eyebrow">Recording library</div><h1>Choose a recording set</h1></div>
+    <div class="grow"></div><div id="totals" class="row"></div>
+  </div>
+  <div class="box inputs">
+    <div class="line wrap"><b id="sourceName"></b><span class="file grow" id="unitPath"></span><button id="config">Data sources</button></div>
+    <div class="fine" id="sdfPath"></div>
+  </div>
+  <div class="line wrap filters"><input id="find" type="search" placeholder="Find a rat…" aria-label="Find a rat"><div id="regions" class="row wrap"></div><div class="grow"></div><span id="shown" class="fine"></span></div>
+  <div class="box scroll"><table><thead><tr><th>Rat &amp; region</th><th>Sessions</th><th>Units</th><th>Clusters</th><th>Multi-session</th><th>Raw arrays</th><th></th></tr></thead><tbody id="groups"></tbody></table></div>
+  <p class="fine" id="out"></p>
+</main>
+<main id="work" hidden>
+  <aside>
+    <div class="sideTools">
+      <button id="back" class="plain">← Recording sets</button>
+      <div class="line"><h2 id="rat"></h2><span id="done" class="fine"></span></div>
+      <input id="search" type="search" placeholder="Cluster ID or UnitName" aria-label="Find a cluster">
+      <div class="line"><select id="filter" aria-label="Filter clusters"></select><button id="next" title="Next unreviewed cluster in this list">Next →</button></div>
+      <div class="line"><span class="fine" id="listCount"></span><label class="fine"><input id="hide" type="checkbox"> Hide reviewed</label></div>
+    </div>
+    <div id="tracks"></div>
+  </aside>
+  <section id="main">
+    <div class="line wrap" id="toolbar">
+      <div class="grow"><h1 id="title"></h1><div class="fine" id="sub"></div></div>
+      <button id="discover">Find misses</button><button id="undo">Undo</button><button id="log">History</button>
+      <button id="export">Export CSV</button><button class="primary" id="review">Mark reviewed</button>
+    </div>
+    <div class="line wrap" id="method"></div>
+    <div id="empty" hidden class="box"></div>
+    <div id="body" hidden>
+      <section class="box strip">
+        <div class="line wrap"><b>Session timeline</b><div id="timelineNote" class="fine grow"></div>
+        <div class="legend row"><span><i></i> Member</span><span><i class="low"></i> Weak link</span><span><i class="gap"></i> Gap</span></div></div>
+        <div class="timelineRows">
+          <div class="rowNames fine"><b>Chain</b><b>Behavior</b></div>
+          <div id="timeline" role="group" aria-label="Session status and behavior"></div>
+        </div>
+        <div class="line fine" id="range"><span id="firstDay"></span><span id="sessionDetail"></span><span id="lastDay"></span></div>
+        <div class="legend row wrap" id="behaviorLegend" aria-label="Behavior types"></div>
+      </section>
+      <div class="line wrap switch">
+        <div id="tabs" class="row wrap"></div><div class="grow"></div>
+        <label class="fine">Search each end <select id="window" aria-label="Search each end"><option value="1">1 session</option><option selected value="3">3 sessions</option><option value="7">7 sessions</option><option value="all">All sessions</option></select></label>
+      </div>
+      <div id="split">
+        <section id="members" class="box"></section>
+        <section id="evidence" class="box"></section>
+      </div>
+    </div>
+    <footer class="file" id="save"></footer>
+  </section>
+</main>
+<dialog id="settings">
+  <form id="form">
+    <div class="line"><h2>Data sources</h2><button type="button" data-close>Close</button></div>
+    <p>Use local paths on the computer running Chain Audit. Each recording must have a unique name.</p>
+    <label>Units.csv or Ephys folder<input name="units" required placeholder="/study/data/Ephys/Units.csv"></label>
+    <label>Spike times and waveforms<select name="source"><option value="binary">Binary files beside Units.csv</option><option value="r">Raw r arrays</option></select></label>
+    <label>Raw array folder<input name="raw" placeholder="/study/data/r_arrays"></label>
+    <label>Saved SDF folder · optional<input name="saved" placeholder="Leave blank to compute from events"></label>
+    <label>Common-frame template folder · optional<input name="reference" placeholder="Folder with units.csv and waves.npz, or its parent"></label>
+    <div class="row wrap"><button type="button" class="tiny" id="useSaved">Use project SDFs</button><button type="button" class="tiny" id="useRef">Use prepared templates</button><button type="button" class="tiny" id="clearExtra">Clear optional folders</button></div>
+    <p class="fine">Binary mode reads SpikeTimes.bin and Waveforms.bin with their indices. Raw mode uses RTarray files. Saved SDFs affect the plots only. Prepared templates require the matching rat’s verified units.csv and waves.npz.</p>
+    <div class="warn" id="formError"></div>
+    <button type="submit" class="primary">Load recording sets</button>
+  </form>
+</dialog>
+<dialog id="modal"><div class="line"><h2 id="modalTitle"></h2><button data-close>Close</button></div><div id="modalBody"></div></dialog>
+<dialog id="loading"><div class="line"><i class="spin"></i><h2 id="loadTitle"></h2></div><p id="loadMsg" aria-live="polite"></p><div class="fine">Features are cached locally for the next visit.</div></dialog>
+</body>
+</html>
