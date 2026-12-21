@@ -1,22 +1,10 @@
 'use strict';
-const $=s=>document.getElementById(s);
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt=n=>Number(n).toLocaleString('en-US');
-const num=(x,p=2)=>x==null?'—':Number(x).toFixed(p);
-const percent=x=>x==null?'—':x>.999?'>99.9%':x<.001?'<0.1%':num(100*x,1)+'%';
-const tag=(x,kind='')=>'<span class="tag '+kind+'">'+esc(x)+'</span>';
-const date=x=>esc(String(x).replace(/^(\d{4})(\d{2})(\d{2})(.*)$/,'$1-$2-$3 $4').trim());
-const eventNames=['Press','Trigger','Release'];
-const colors=['#156ba5','#c65218'];
 let lib,region='',job='',overview,chain,selected='',section='members',selectedRow=0,anchor=null,options=[],visible=[],searchSet=null;
 let serial=0,loadId=0,waveId=0,clearMessage,searchToken=0;
 const limit=()=>Math.min(overview.sessions.length,$('window').value==='all'?Infinity:Number($('window').value));
-const byId=id=>chain.members.find(x=>x.id===id);
-const label=u=>u.ch?'Ch'+esc(u.ch)+(u.seq?' · U'+esc(u.seq):''):esc(u.name);
 const when=u=>date(overview.sessions[u.date]);
 const activeTrack=()=>overview.tracks.find(t=>t.track===selected);
 const trackText=v=>v?'cluster '+esc(v):'unassigned';
-const qty=(n,w)=>fmt(n)+' '+w+(n===1?'':'s');
 
 function notice(text,error=false){
   clearTimeout(clearMessage);$('message').hidden=false;$('message').className=error?'error':'';
@@ -37,14 +25,15 @@ document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('di
 $('loading').oncancel=e=>e.preventDefault();
 $('help').onclick=()=>modal('How to review a chain',
   '<ol><li>Choose a rat and region. Each cluster comes from <b>Units.csv</b>. Search by ClusterID or UnitName.</li>'+
-  '<li>The top timeline row shows chain status. The lower row shows behavior. Split colors indicate mixed sessions. Hover or focus to see the protocol. Select a member to compare it with its neighbors. Orange marks weak consecutive links. A weak link alone cannot tell which side is wrong.</li>'+
+  '<li>The top timeline row shows chain status. The lower row shows behavior. Split colors indicate mixed sessions. Hover or focus to see the protocol. Select a member as B. Use <b>Session A</b> to compare any other date, or the buttons for immediate neighbors. <b>Whole chain</b> shows all member waveforms, PSTHs and rasters. Orange marks weak consecutive links. A weak link alone cannot tell which side is wrong.</li>'+
   '<li>Use <b>Find misses</b> to rank the strongest candidate for each vacant session across the recording set. Use <b>Gaps</b>, <b>Before</b> or <b>After</b> to look for other recordings. Gaps show the lower of the two flanking scores for sorting. Compare both sides and inspect the donor history.</li>'+
   '<li><b>Detach</b> leaves a recording unassigned. <b>Move</b> transfers only the chosen unit. No cluster is merged automatically.</li>'+
-  '<li>Select <b>✓ Approve A–B</b> to date the displayed link. <b>Remove check</b> clears it. The check appears on the later recording beside the link to its previous neighbor.</li><li>Use <b>Mark reviewed</b> for the entire chain. Both dates use your local calendar. Edits save to disk immediately. <b>Undo</b> reverses the last action for this recording set. <b>Export CSV</b> writes a dated copy.</li></ol>'+
+  '<li>Press <b>A</b> or select <b>✓ Approve A–B</b> to date the displayed link. <b>Remove check</b> clears it. The check appears on the later recording beside the link to its previous neighbor.</li><li>Use <b>Mark reviewed</b> for the entire chain. Both dates use your local calendar. Edits save to disk immediately. <b>Undo</b> reverses the last action for this recording set. <b>Export CSV</b> writes a dated copy.</li></ol>'+
   '<p>In <b>Position across sessions</b>, compare the two XY maps or choose <b>By session</b>. A date has the same color in both panels. Select a dot or date bar to inspect that recording. An outlined B without a filled center is a candidate.</p>'+
-  '<p>In <b>Spike waveforms</b>, choose a site to enlarge it. <b>Aligned</b> shifts B by the lag that maximizes correlation over five offsets from −2 to +2 samples. Display controls leave scores and assignments unchanged.</p>'+
+  '<p>In <b>Spike waveforms</b>, choose a site to enlarge it. <b>Aligned</b> shifts B by the lag that maximizes correlation over five offsets from −2 to +2 samples. In <b>Whole chain → Waveforms</b>, choose <b>Overlay</b> to compare dates. Hover over a date to highlight it and uncheck it to hide it. <b>Separate</b> restores the individual plots. Display controls leave scores and assignments unchanged.</p>'+
+  '<p>Choose <b>Rasters &amp; SDF</b> to inspect spikes around each event. Each row is one occurrence in time order, including rows with no spikes. A and B have independent trial numbers. Select an event to enlarge it, or select <b>SDF only</b> for curves alone.</p>'+
   '<p>Use ← and → for neighboring clusters and ↑ and ↓ for recordings. Click a date on the timeline to jump directly to a session.</p>'+
-  '<p class="fine">The model ranks candidates using waveform correlation, autocorrelogram correlation and distance. Task responses are visual context only. Original files are always read-only.</p>');
+  '<p class="fine">In the <b>P(same) map</b>, the row is B and the column is A. Select a square to inspect any pair. Low scores can reflect drift or task changes. These flags never detach a recording.</p><p class="fine">The model ranks candidates using waveform correlation, autocorrelogram correlation and distance. For prepared 38-site data, matched PSTHs screen positive training examples only. Original files are always read-only.</p>');
 function settings(){
   for(const [name,value] of Object.entries(lib.cfg))$('form').elements[name].value=value;
   // Changing studies must not silently reuse another study's signals or templates.
@@ -80,10 +69,11 @@ $('brand').onclick=$('back').onclick=()=>{history.replaceState(null,'',location.
 function renderHome(){
   $('home').hidden=false;$('work').hidden=true;$('crumb').textContent='';document.title='DANT · Chain Audit';
   const cfg=lib.cfg;
+  $('threeSessions').hidden=!lib.threeSessions;
   $('sourceName').textContent=cfg.source==='r'?'Raw r arrays':'Binary recordings';
   $('unitPath').textContent=cfg.units||'Choose Units.csv to start';
   $('sdfPath').textContent=(cfg.saved?'Saved SDFs · '+cfg.saved:'SDFs computed from spike times and events')+
-    (cfg.reference?'  ·  Common templates enabled':'  ·  Peak-channel scoring');
+    (cfg.reference?'  ·  Common templates enabled':lib.groups.some(g=>g.expanded)?'  ·  38-site models where available':'  ·  Peak-channel scoring');
   $('out').textContent='Review files and exports  ·  '+lib.out;
   const sum=k=>fmt(lib.groups.reduce((s,g)=>s+g[k],0));
   $('totals').innerHTML=[['Sets',lib.groups.length],['Units',sum('units')],['Clusters',sum('tracks')]].map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('');
@@ -94,7 +84,7 @@ function renderHome(){
   $('groups').innerHTML=shown.map(g=>{
     const [rat,...rest]=g.title.split(' · '),complete=g.raw===g.sessions;
     const unavailable=cfg.source==='r'&&!complete?'Missing arrays':cfg.reference&&!g.templates?'No templates':'';
-    return '<tr><td><b>'+esc(rat)+'</b> '+(rest.length?tag(rest.join(' · '),'teal'):'')+(g.conflicts?tag(g.conflicts+' conflicts','amber'):'')+
+    return '<tr><td><b>'+esc(rat)+'</b> '+(rest.length?tag(rest.join(' · '),'teal'):'')+(g.expanded?tag('38 sites','teal'):'')+(g.conflicts?tag(g.conflicts+' conflicts','amber'):'')+
       '</td><td>'+g.sessions+'</td><td>'+fmt(g.units)+'</td><td>'+fmt(g.tracks)+'</td><td>'+fmt(g.multi)+
       '</td><td>'+tag(g.raw+' / '+g.sessions,complete?'teal':'')+'</td><td><button data-open="'+esc(g.title)+'" '+(unavailable?'disabled title="Use Data sources to switch to binary or clear the template folder"':'')+'>'+
       (unavailable||'View chains →')+'</button></td></tr>';
@@ -128,6 +118,7 @@ async function openSet(title,track='',unit='',compare=''){
 }
 const filters={
   all:['All clusters',()=>true],weak:['Weak links',t=>t.weak],gaps:['With gaps',t=>t.gaps],
+  outlier:['Possible outliers',t=>t.outliers],blocks:['Conflicting groups',t=>t.groups],isolated:['Weak across chain',t=>t.isolated],
   multi:['Multi-session',t=>t.n>1],single:['Singletons',t=>t.n===1],
   missing:['Unscored links',t=>t.unknown],edited:['Edited',t=>t.edited],reviewed:['Reviewed',t=>t.reviewed],
   conflict:['Date conflicts',t=>t.conflicts]
@@ -146,7 +137,9 @@ function refresh(){
     (a.warning?'<span class="warn">'+esc(a.warning)+'</span>':'');
   $('explain').onclick=()=>modal('How the score works',
     '<p>The naïve Bayes model uses '+esc(a.method.toLowerCase())+' waveform similarity, ACG similarity and '+esc(a.metric.toLowerCase())+' distance. The search radius is strictly below 100 µm on the same shank.</p>'+
-    '<p>Waveform r is the largest signed Pearson correlation across lags −2 through +2 samples. The earlier catalog row supplies a fixed central window. Each window is centered and normalized separately. All shared sites use the same shift. Positive shifts move the displayed B trace to the right.</p>'+
+    (a.twoWindows?'<p>Each peak defines a 38-site neighborhood. We compare both recordings at the same coordinates in each neighborhood and maximize the mean r at one common lag (±2 samples). Each window needs ≥4 sites and ≥50% of its anchor signal.</p>'+
+    '<p>Training retained '+fmt(a.psthTraining.kept)+' of '+fmt(a.psthTraining.before)+' positive pairs with matched PSTH r ≥ 0.5. '+fmt(a.psthTraining.low)+' were below threshold and '+fmt(a.psthTraining.missing)+' lacked comparable responses. Controls and the prior are unchanged. PSTH is excluded from prediction.</p>':
+    '<p>Waveform r is the largest signed Pearson correlation across lags −2 through +2 samples. The earlier catalog row supplies a fixed central window. Each window is centered and normalized separately. All shared sites use the same shift. Positive shifts move the displayed B trace to the right.</p>')+
     '<p>Reference pairs for this recording set include <b>'+fmt(a.training[0])+'</b> original within-cluster pairs and <b>'+fmt(a.training[1])+'</b> same-session controls. Each prediction holds out the original clusters of both recordings.</p>'+
     '<p>'+a.models+' of 15 training splits have enough evidence. Pairs without sufficient measurements or training examples show a dash.</p>'+
     '<p>Scores below 20% flag a link for inspection. The model learns from the original assignments, which may contain errors. Treat its output as a ranking aid. A high score alone never changes a cluster.</p>');
@@ -163,7 +156,7 @@ function renderList(){
   $('tracks').innerHTML=visible.map(t=>'<button data-track="'+esc(t.track)+'" class="track '+(selected===t.track?'selected':'')+'"><span class="line"><span>'+
     (t.reviewed?'✓ ':'')+'#'+esc(t.track)+(t.local?' <small>· DANT '+esc(t.local)+'</small>':'')+'</span>'+
     (t.conflicts?tag('Conflict','amber'):t.weak?tag(t.weak+' weak','amber'):t.unknown?tag(t.unknown+' unscored'):t.gaps?tag(t.gaps+' gaps','teal'):t.edited?tag('Edited','teal'):'')+
-    '</span><span class="fine">'+qty(t.n,'unit')+(t.gaps?' · '+qty(t.gaps,'gap'):'')+(t.edited?' · Edited':'')+
+    '</span><span class="fine">'+qty(t.n,'unit')+(t.gaps?' · '+qty(t.gaps,'gap'):'')+(t.edited?' · Edited':'')+(t.groups?' · Check groups':t.outliers?' · Check outlier':t.isolated?' · Low support':'')+
     (t.reviewedOn?' · Reviewed '+esc(t.reviewedOn):t.approved?' · ✓ '+t.approved+'/'+(t.n-1)+' links':'')+'</span></button>').join('')||'<div class="blank">No clusters match these filters.</div>';
   $('next').disabled=!visible.some(t=>!t.reviewed&&t.track!==selected);
 }
@@ -310,10 +303,16 @@ function showTab(key,focus=null,ref=null){
       selectedRow=options.length?options.reduce((best,r,k)=>(r.support??-1)>(options[best].support??-1)?k:best,0):-1;
     }else selectedRow=options.findIndex(r=>r.date===focus);
   }
-  $('members').innerHTML='<div class="panelHead"><div class="line wrap"><h3>'+heading+'</h3><button class="tiny" id="fullChain">Whole chain</button></div><p>'+
+  $('members').innerHTML='<div class="panelHead"><h3>'+heading+'</h3><div class="row wrap chainViews"><button class="tiny" id="fullChain">Whole chain</button><button class="tiny" id="allPairs" title="All pairs in this chain, including distant dates">P(same) map</button></div><p>'+
     (key==='members'?'Each score compares adjacent members.':key==='gap'?'Ranked within each date by the lower flank score.':'Ranked within each date by the nearest endpoint score.')+
     '</p></div><div class="list">'+text+'</div>';
-  $('fullChain').onclick=wholeChain;
+  $('fullChain').onclick=()=>wholeChain();
+  $('allPairs').onclick=()=>wholeChain(4);
+  if(chain.check?.stats.total){
+    const t=activeTrack();
+    $('allPairs').textContent='P(same) map · '+fmt(chain.check.stats.total);
+    if(t.groups||t.isolated)$('allPairs').classList.add('flagPairs');
+  }
   if(selectedRow>=0)return selectRow(selectedRow,ref);
   else{
     ++waveId;timeline(focus);
@@ -334,37 +333,23 @@ function rowHTML(u,i,p,desc,other=false){
   const mark=p==null?(u.prev||other?tag('—'):''):tag(percent(p),p<overview.cut?'amber':p>=.9?'teal':'');
   return '<button class="memberRow" data-row="'+i+'" title="'+esc(u.name)+'"><span class="line">'+(other?label(u):'<span>'+when(u)+' · '+taskText(u.date)+'</span>')+mark+'</span><span class="fine">'+
     (other?desc+' · '+qty(u.donorN,'unit')+(u.overlap?' · overlaps':''):label(u)+' · '+desc)+'</span>'+
+    (!other&&chain.check?.rows[i]?.isolated?'<span class="fine warn">'+(chain.check.rows[i].outlier?'Possible outlier':'Low support')+' · '+chain.check.rows[i].weak+'/'+chain.check.rows[i].scored+' weak</span>':'')+
     (!other&&u.prev?.approvedOn?'<span class="approval">✓ Approved with previous · '+esc(u.prev.approvedOn)+'</span>':'')+'</button>';
 }
 $('tabs').onclick=e=>{const tab=e.target.closest('[data-tab]');if(tab)showTab(tab.dataset.tab)};
 $('members').onclick=e=>{const b=e.target.closest('[data-row]');if(b)selectRow(+b.dataset.row)};
 document.addEventListener('keydown',e=>{
   if($('work').hidden||!chain||!chain.members.length||document.querySelector('dialog[open]')||e.altKey||e.metaKey||e.ctrlKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+  if(e.key.toLowerCase()==='a'&&!e.shiftKey&&!e.repeat&&!e.isComposing&&!e.target.isContentEditable){
+    const approve=$('approveLink');
+    if(approve?.dataset.action==='approve'&&!approve.disabled&&!$('body').hidden){e.preventDefault();approve.click()}
+    return;
+  }
   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}
   if(options.length&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();selectRow(Math.max(0,Math.min(options.length-1,selectedRow+(e.key==='ArrowUp'?-1:1))))}
 });
 
 
-function plot(lines,small=false){
-  lines=lines.filter(l=>l&&l.v.length);
-  if(!lines.length)return '<div class="fine">No curve available</div>';
-  const W=small?210:310,H=small?119:139,L=38,R=W-10,B=H-24,T=10;
-  const x0=Math.min(...lines.map(l=>l.t[0])),x1=Math.max(...lines.map(l=>l.t.at(-1)));
-  const values=lines.flatMap(l=>l.v),hi=Math.max(.01,...values),lo=Math.min(0,...values);
-  const x=t=>L+(R-L)*(t-x0)/Math.max(.01,x1-x0),y=v=>B-(B-T)*(v-lo)/(hi-lo);
-  let s='<svg class="plot" viewBox="0 0 '+W+' '+H+'">';
-  for(const v of [hi,...(lo<0?[0]:[]),lo]){
-    const txt=Math.abs(v)>=10?Math.round(v):+v.toFixed(2);
-    s+='<path d="M'+L+' '+y(v)+'H'+R+'" stroke="#dbe5ea"/><text x="'+(L-6)+'" y="'+(y(v)+4)+'" text-anchor="end">'+txt+'</text>';
-  }
-  if(x0<0&&x1>0)s+='<path d="M'+x(0)+' '+T+'V'+B+'" stroke="#99adb7" stroke-dasharray="3 3"/>';
-  for(const v of [x0,...(x0<0&&x1>0?[0]:[]),x1])s+='<text x="'+x(v)+'" y="'+(B+16)+'" text-anchor="middle">'+(+v.toFixed(2))+'</text>';
-  for(const l of lines)s+='<polyline points="'+l.v.map((v,i)=>x(l.t[i]).toFixed(2)+','+y(v).toFixed(2)).join(' ')+'" stroke="'+l.c+'" fill="none" stroke-width="1.9" stroke-linejoin="round"/>';
-  return s+'</svg>';
-}
-function panel(title,note,curves,small=false){
-  return '<div><div class="line wrap"><h3>'+title+'</h3><span class="fine">'+note+'</span></div>'+plot(curves,small)+'</div>';
-}
 function unitTitle(u,t,k){
   const meta=[taskText(u.date),trackText(u.track),t.shank?'shank '+esc(+t.shank):'',t.rate?num(+t.rate,1)+' Hz':'',fmt(t.count)+' spikes'].filter(Boolean);
   return '<div class="unit '+(k?'orange':'blue')+'"><b><em>'+(k?'B':'A')+'</em>'+esc(t.name)+'</b><div class="fine">'+meta.join(' · ')+'</div></div>';
@@ -387,7 +372,9 @@ async function selectRow(k,ref=null){
     list.scrollTop=focus.offsetTop-list.offsetTop-list.clientHeight/2;
   timeline();
   const current=section==='members',refs=current?memberRefs(u):u.comp;
-  anchor=refs.some(p=>p.anchor===ref)?ref:refs[0]?.anchor??null;
+  const choices=chain.members.filter(m=>m.id!==u.id&&(current||m.date!==u.date));
+  anchor=choices.some(m=>m.id===ref)||refs.some(p=>p.anchor===ref)?ref:refs[0]?.anchor??null;
+  const neighbor=refs.some(p=>p.anchor===anchor);
   const other=byId(anchor);
   const token=++waveId;
   // Keep the page at the same height when using arrows from the plots.
@@ -397,24 +384,28 @@ async function selectRow(k,ref=null){
   const result=other?await api('compare',{i:other.id,j:u.id}):{right:await api('trace',{i:u.id})};
   if(token!==waveId)return;
   const traces=[result.left,result.right];
-  const curves=fn=>traces.map((t,j)=>t&&fn(t,colors[j]));
   let html='<div class="row">'+(other?unitTitle(other,result.left,0):'')+unitTitle(u,result.right,1)+'</div>';
   if(other){
-    html+='<div id="compareNav" class="row wrap"><span class="fine">Compare B with</span>'+refs.map(p=>'<button class="'+(p.anchor===anchor?'chosen':'')+'" data-ref="'+p.anchor+'">'+
-      (p.approvedOn?'✓ ':'')+when(byId(p.anchor))+' · '+percent(p.p)+'</button>').join('')+'</div>'+metrics(result.pair);
-    if(current&&u.bridge)html+='<div class="'+(u.suspect?'hint':'fine')+'">'+(u.suspect?'Check B closely. Both adjacent links are weak. ':'')+
+    const picker=choices.length?'<label for="sessionA" class="fine blue">Session A</label>'+
+      '<select id="sessionA" aria-label="Session A" title="Compare B with any other session in this chain">'+
+      (!choices.includes(other)?'<option disabled selected>Choose another date</option>':'')+
+      choices.map(m=>'<option value="'+m.id+'"'+(m.id===anchor?' selected':'')+'>'+when(m)+' · '+label(m)+' · '+esc(behavior(m.date).name)+(m.date===u.date?' · Same session':'')+'</option>').join('')+'</select>':'';
+    html+='<div id="compareNav" class="row wrap"><span class="fine">Compare B with</span>'+picker+refs.map(p=>'<button class="'+(p.anchor===anchor?'chosen':'')+'" data-ref="'+p.anchor+'">'+
+      (p.approvedOn?'✓ ':'')+when(byId(p.anchor))+' · '+percent(p.p)+'</button>').join('')+'</div>'+
+      (!neighbor?'<p class="fine">Comparison only · '+(other.date===u.date?'Same session':qty(Math.abs(other.date-u.date)-1,'intervening session'))+' · Only consecutive chain members can be approved.</p>':'')+metrics(result.pair);
+    if(current&&neighbor&&u.bridge)html+='<div class="'+(u.suspect?'hint':'fine')+'">'+(u.suspect?'Check B closely. Both adjacent links are weak. ':'')+
       'Neighbors compared without B · '+percent(u.bridge.p)+'</div>';
   }else html+='<p class="fine">One recording in this cluster. Check before and after for extensions.</p>';
-  const canApprove=current&&other&&other.date!==u.date;
+  const canApprove=current&&neighbor&&other&&other.date!==u.date;
   const approved=result.pair?.approvedOn;
   const approval=approved?
     '<span class="approval" title="'+esc(result.pair.approvedAt)+'">✓ A–B approved · '+esc(approved)+'</span><button id="approveLink" class="tiny">Remove check</button>':
-    '<button id="approveLink" class="primary" title="Record your approval of these two adjacent members">✓ Approve A–B</button>';
+    '<button id="approveLink" class="primary" data-action="approve" aria-keyshortcuts="a" title="Approve this consecutive pair (A)">✓ Approve A–B <kbd>A</kbd></button>';
   html+='<div class="callout line wrap"><div class="grow">'+(current?'Selected member <b>B</b> · '+when(u):
     'Candidate <b>B</b> · '+trackText(u.track)+(u.donorN?' · '+qty(u.donorN,'unit'):'')+
     (u.overlap?'<br><span class="warn">Donor overlaps on '+qty(u.overlap,'other date')+'. Inspect its history.</span>':''))+'</div>'+
     (canApprove?approval:'')+'<button id="edit" class="'+(current?'danger':'primary')+'">'+(current?'Detach B…':'Move B here…')+'</button></div>';
-  html+='<div class="probeNav row wrap"><button data-jump="positions" class="plain">Positions ↓</button><button data-jump="waves" class="plain">Waveforms ↓</button><button data-jump="responses" class="plain">SDF ↓</button>'+
+  html+='<div class="probeNav row wrap"><button data-jump="positions" class="plain">Positions ↓</button><button data-jump="waves" class="plain">Waveforms ↓</button><button data-jump="responses" class="plain">Rasters &amp; SDF ↓</button>'+
     (result.pair?.shiftB!=null?'<span class="fine">Waveform r '+num(result.pair.zeroR,3)+' → <b>'+num(result.pair.w,3)+'</b> · B '+(result.pair.shiftB>0?'+':'')+result.pair.shiftB+' sample'+(Math.abs(result.pair.shiftB)===1?'':'s')+'</span>':'')+'</div>';
   if(result.donor?.length){
     html+='<details '+(u.overlap?'open':'')+'><summary>Donor history · '+qty(result.donor.length,'recording')+'</summary><div class="row wrap">'+result.donor.map(d=>{
@@ -423,20 +414,13 @@ async function selectRow(k,ref=null){
     }).join('')+'</div><div id="donorInfo" class="fine">Select another date to compare B with its own cluster.</div></details>';
   }
   html+='<section class="positionBlock" id="positions"></section><section class="waveBlock" id="waves"></section>';
-  html+='<div id="responses" class="line"><h3>Event-aligned SDF</h3><span class="fine">Hz · time in ms</span></div><div class="plots three">';
-  for(const name of eventNames){
-    const lines=curves((t,c)=>{
-      const d=t.sdf.curves[name];if(!d)return null;
-      const rows=d.t.map((x,i)=>[x,d.v[i]]).filter(([x])=>x>=-300&&x<=500);
-      return {t:rows.map(r=>r[0]),v:rows.map(r=>r[1]),n:d.n,c};
-    });
-    html+=panel(name,lines.map((l,i)=>l?'<span class="'+(i?'orange':'blue')+'">'+fmt(l.n)+'</span>':'—').join(' / '),lines,true);
-  }
-  html+='</div><div class="fine">'+(result.left&&result.left.sdf.label===result.right.sdf.label?esc(result.right.sdf.label):traces.map((t,k)=>t?'<div><b>'+(k?'B':'A')+'</b> · '+esc(t.sdf.label)+'</div>':'').join(''))+'</div>';
+  html+='<section id="responses" aria-label="Event-aligned spike rasters and SDF"></section>';
   html+=traces.flatMap((t,k)=>t?t.warnings.map(w=>'<div class="fine warn">'+(k?'B':'A')+' · '+esc(w)+'</div>'):[]).join('');
   $('evidence').innerHTML=html;
   drawPositions(other,u);
-  probeView.waveforms($('waves'),traces,[other,u],result.pair);
+  probeView.waveforms($('waves'),traces,[other,u],result.pair,
+    overview.twoWindows&&other ? opts=>api('sites',{i:other.id,j:u.id,...opts}):null);
+  renderResponses($('responses'),traces);
   $('evidence').style.minHeight='';
   if(current){
     const q=new URLSearchParams({set:overview.title,cluster:selected,unit:u.name});
@@ -449,6 +433,7 @@ async function selectRow(k,ref=null){
       if(current)history.replaceState(null,'','#'+button.dataset.jump);
     };
   }
+  if($('sessionA'))$('sessionA').onchange=e=>selectRow(k,Number(e.target.value));
   if(canApprove)$('approveLink').onclick=()=>change({op:approved?'withdraw':'approve',unit:u.name,other:other.name});
   $('edit').onclick=()=>editUnit(u,current);
   for(const b of $('evidence').querySelectorAll('[data-ref]'))b.onclick=()=>selectRow(k,+b.dataset.ref);
@@ -514,7 +499,7 @@ $('export').onclick=async()=>{
   $('export').disabled=true;
   try{
     const info=await api('export',{version:overview.version});
-    modal('Export saved','<p>'+fmt(info.count)+' recordings · '+esc(overview.title)+'</p><p class="file">'+esc(info.folder)+'</p><p><b>Assignments.csv</b> contains original and audited cluster IDs. A blank AuditedClusterID means detached.</p><p><b>Links.csv</b> lists link approvals and dates. <b>Assignments.csv</b> includes whole-chain review dates. Actions.csv and Audit.json document the review and model.</p><button id="copy">Copy folder path</button>');
+    modal('Export saved','<p>'+fmt(info.count)+' recordings · '+esc(overview.title)+'</p><p class="file">'+esc(info.folder)+'</p><p><b>Assignments.csv</b> contains original and audited cluster IDs. A blank AuditedClusterID means detached.</p><p><b>Links.csv</b> lists link approvals and dates. <b>Assignments.csv</b> includes whole-chain review dates. AllPairs.csv and MemberSupport.csv report the full comparison. Actions.csv and Audit.json document the review and model.</p><button id="copy">Copy folder path</button>');
     $('copy').onclick=async()=>{await navigator.clipboard.writeText(info.folder);$('copy').textContent='Copied'};
   }finally{$('export').disabled=false}
 };
@@ -524,6 +509,7 @@ home().then(()=>{
   if(title&&lib.groups.some(g=>g.title===title)){
     const target=location.hash.slice(1);
     return openSet(title,q.get('cluster'),q.get('unit'),q.get('compare')).then(()=>{
+      if(chain?.members.length && ['pairs','overlay'].includes(target))wholeChain(target==='pairs'?4:1,target==='overlay');
       if(['positions','waves','responses'].includes(target))$(target)?.scrollIntoView({block:'start'});
     });
   }
@@ -570,7 +556,7 @@ $('discover').onclick=async()=>{
 };
 
 
-function wholeChain(){
+function wholeChain(start=0,overlay=false){
   const rows=chain.members;
   function spark(y,color,extent){
     if(!y.length)return '—';
@@ -594,8 +580,131 @@ function wholeChain(){
   probeView.positions($('modalBody').querySelector('.positionBlock'),byId(anchor),options[selectedRow],u=>{
     $('modal').close();showTab('members',u.name);
   });
+  addHistory(rows,start,overlay);
   for(const button of $('modalBody').querySelectorAll('[data-view]')){
     button.onclick=()=>{$('modal').close();showTab('members',rows[+button.dataset.view].name)};
   }
+}
+
+
+// Fetch traces only on demand. Switching tabs or closing the dialog cannot change a review.
+function addHistory(rows,start,overlay){
+  const body=$('modalBody'),dialog=$('modal'),summary=document.createElement('div');
+  summary.append(...body.childNodes);
+  body.append(summary);
+  const tabs=['Overview','Waveforms','PSTH','Rasters','P(same) map'];
+  summary.insertAdjacentHTML('beforebegin','<div class="historyTabs row wrap">'+tabs.map((t,i)=>
+    '<button class="tiny'+(i?'':' on')+'" data-history="'+i+'">'+t+'</button>').join('')+
+    '<select class="tiny" id="historyEvent" aria-label="Align chain to event" hidden></select></div>');
+  summary.insertAdjacentHTML('afterend','<div id="historyPlots" hidden></div>');
+  const host=$('historyPlots'),select=$('historyEvent'),buttons=body.querySelectorAll('[data-history]');
+  let mode=start, series=[],loading=false;
+  const waves={overlay,raw:false,hidden:new Set(),site:null};
+  const active=()=>dialog.open&&host.isConnected;
+  const dateLine=u=>'<b>'+when(u)+'</b> · '+label(u)+'<br>'+taskText(u.date);
+  const focus=u=>{dialog.close();showTab('members',u.name)};
+  const scale=v=>v.reduce((peak,x)=>Math.max(peak,Math.abs(x)),0);
+  function draw(){
+    dialog.scrollTop=0;
+    buttons.forEach((b,i)=>{b.classList.toggle('on',i===mode);b.setAttribute('aria-pressed',String(i===mode))});
+    summary.hidden=mode!==0;
+    host.hidden=!mode;
+    select.hidden=!(mode===2||mode===3)||!select.length;
+    if(!mode){host.replaceChildren();return}
+    if(mode===4){
+      pairMap(host,()=>{waves.overlay=true;mode=1;draw()});
+      return;
+    }
+    if(series.length!==rows.length){load();return}
+    const card=(u,i,plot,detail)=>'<button class="historyItem" data-pick="'+i+'" title="'+esc(u.name)+'">'+
+      '<div>'+dateLine(u)+'<div class="fine">'+detail+'</div></div>'+plot+'</button>';
+    if(mode===1){
+      probeView.historyWaves(host,rows,series,waves,anchor,options[selectedRow]?.id);
+    }else{
+      const name=select.value;
+      if(!name){host.innerHTML='<p>No event times in this chain.</p>';return}
+      const d=series.map(t=>t.sdf.curves[name]),[lo,hi]=series[0].sdf.window;
+      const curves=d.map(z=>z?z.t.flatMap((x,i)=>x>=lo&&x<=hi?[[x-lo,z.v[i]]]:[]):[]);
+      const max=Math.max(.01,...curves.map(c=>scale(c.map(p=>p[1]))));
+      const sources=[...new Set(series.map(t=>t.sdf.label))];
+      const key=mode===2?'Mean SDF · 0 to '+num(max,2)+' Hz':'Spikes · earliest row first';
+      host.innerHTML='<div class="fine historyGuide">'+esc(name)+' · '+key+' · '+lo+' to +'+hi+' ms · dashed line at 0<br>'+sources.map(esc).join(' / ')+'</div>'+
+        d.map((z,i)=>{
+          const data=curves[i],raster=mode===3,h=raster?Math.max(64,Math.min(310,z?.n||0)):64;
+          if(!z)return card(rows[i],i,'<span class="fine">No '+esc(name.toLowerCase())+' events</span>','');
+          const color=rows[i].id===options[selectedRow]?.id?colors[1]:colors[0];
+          const ticks=raster?z.raster.flatMap((spikes,j)=>spikes.map(t=>'M'+(t-lo).toFixed(2)+' '+(h*(j+.5)/z.n).toFixed(2)+'v'+Math.max(1.2,Math.min(4,h/z.n)).toFixed(2))):[];
+          const path=raster?ticks.join(''):data.map(([x,v],j)=>(j?'L':'M')+x+' '+(h-2-(h-4)*v/max).toFixed(2)).join('');
+          const graph=!raster&&!data.length?'No samples in window':'<svg viewBox="0 0 '+(hi-lo)+' '+h+'" style="height:'+h+'px" preserveAspectRatio="none" role="img" aria-label="'+name+' '+(raster?'spikes':'rate')+'">'+
+            '<path d="M'+(-lo)+' 0V'+h+'" stroke="#8da5b2" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>'+
+            '<path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="'+(raster?1.2:1.8)+'" vector-effect="non-scaling-stroke"/></svg>';
+          return card(rows[i],i,graph,qty(z.n,'event')+(raster?' · '+qty(ticks.length,'spike'):'')+(sources.length>1?'<br>'+esc(series[i].sdf.label):''));
+        }).join('');
+    }
+  }
+  async function load(){
+    if(loading)return;
+    loading=true;
+    try{
+      while(series.length<rows.length&&active()){
+        if(!mode||mode===4)break;
+        host.textContent='Loading member '+(series.length+1)+' of '+rows.length+'…';
+        series.push(await api('trace',{i:rows[series.length].id}));
+      }
+      if(!active()||series.length!==rows.length)return;
+      const events=new Set(series.flatMap(t=>Object.keys(t.sdf.curves)));
+      for(const e of ['Press','Trigger','Release','Reward','Poke'])if(events.has(e))select.add(new Option(e,e));
+      const event=$('responses')?.querySelector('select')?.value;
+      if(events.has(event))select.value=event;
+      if(mode&&mode!==4)draw();
+    }catch(e){if(active()&&mode&&mode!==4)host.textContent=e.message}
+    finally{loading=false}
+  }
+  host.onclick=e=>{const b=e.target.closest('[data-pick]');if(b)focus(rows[+b.dataset.pick])};
+  buttons.forEach((b,i)=>b.onclick=()=>{mode=i;draw()});
+  select.onchange=draw;
+  draw();
+}
+
+function pairMap(host,overlay){
+  const units=chain.members,{stats,conflicts,matrix,rows}=chain.check,n=units.length;
+  const hint=conflicts.length?'Check groups':rows.some(r=>r.outlier)?'Possible outlier':rows.some(r=>r.isolated)?'Low support':'All pairs';
+  const unitName=i=>(i+1)+' · '+when(units[i])+' · '+label(units[i]);
+  const refs=group=>group.map(i=>i+1).join(', ');
+  const groupText=conflicts.map(c=>'<div>Rows <b>'+refs(c.a)+'</b> vs <b>'+refs(c.b)+'</b> · '+c.between.weak+'/'+c.between.scored+' weak across groups</div>').join('');
+  const caption='<p><b>'+hint+'</b> · '+stats.scored+' of '+stats.total+' scored · '+stats.weak+' below 20% · '+stats.strong+' above 90% · median '+percent(stats.median)+'</p>';
+  const cell=(v,i,j)=>{
+    const title='B '+unitName(i)+' / A '+unitName(j)+' · '+(v==null?'Unscored':'P(same) '+esc(percent(v)));
+    const mark=units[i].id===options[selectedRow]?.id&&units[j].id===anchor?' currentPair':'';
+    const value=v==null?'—':esc(percent(v));
+    return i===j?'<span class="pairSelf"></span>':'<button class="'+(v==null?'pairUnknown':v<.2?'pairLow':v>.9?'pairHigh':'pairMid')+mark+'" title="'+title+'" aria-label="'+title+'" data-i="'+i+'" data-j="'+j+'"><span>'+value+'</span></button>';
+  };
+  host.innerHTML='<div class="matrixPanel">'+
+    '<div class="line wrap pairTools"><h3>P(same) · '+qty(n,'member')+'</h3><div class="row wrap">'+
+    '<button class="tiny" id="showValues" aria-pressed="false">Show percentages</button>'+
+    '<button class="tiny" id="toOverlay">Overlay waveforms</button></div></div>'+caption+
+    '<div class="row wrap fine"><b>Row B × column A</b><span><i class="pairLow"></i> &lt;20%</span><span><i class="pairMid"></i> 20–90%</span><span><i class="pairHigh"></i> &gt;90%</span><span><i class="pairUnknown"></i> Unscored</span></div>'+
+    '<p id="pairHint" class="fine" aria-live="polite">'+(n<2?'A second recording is needed for a pair.':'Hover for the Bayes score. Click a cell to compare A and B. The outline marks the current pair.')+'</p>'+
+    (groupText?'<details><summary>Possible groups · '+qty(conflicts.length,'contrast')+'</summary>'+groupText+'</details>':'')+
+    '<div class="matrixScroll"><div class="matrixGrid" style="--n:'+n+'"><b>Member B</b>'+
+    units.map((_,i)=>'<b title="'+unitName(i)+'">'+(i+1)+'</b>').join('')+'<b>Weak / scored</b><b>Median</b><b>Others</b>'+
+    rows.map((r,i)=>'<button class="pairName '+(r.isolated?'warn':'')+'" data-member="'+i+'" title="'+unitName(i)+'">'+(i+1)+' · '+when(units[i])+'</button>'+
+      matrix[i].map((v,j)=>cell(v,i,j)).join('')+'<span class="'+(r.isolated?'warn':'')+'">'+r.weak+' / '+r.scored+'</span><span>'+percent(r.median)+'</span><span>'+percent(r.peerMedian)+'</span>').join('')+
+    '</div></div><p class="fine">P(same) is a Bayes screening score. “Others” is the median after leaving out that row. Same-session and unavailable scores are omitted. Group contrasts and weak rows are prompts for inspection. A task change or a long gap can also lower a score.</p>'+
+    '<details><summary>How flags are calculated</summary><p>Low support requires at least three comparisons, at least 80% coverage, at least 80% weak scores and none above 90%. An outlier also requires the other members to have a median above 90% with at least three scores and 80% coverage, with no conflicting groups.</p><p>Complete linkage groups recordings whose scores are all at least 50%, with one above 90%. Groups are flagged if at least 80% of comparisons between them are available and at least 80% of those are weak. These are exploratory cutoffs. No recording is removed automatically.</p></details></div>';
+  const grid=host.querySelector('.matrixGrid');
+  $('toOverlay').onclick=overlay;
+  $('showValues').onclick=e=>{
+    const on=grid.classList.toggle('values');
+    e.currentTarget.setAttribute('aria-pressed',String(on));
+    e.currentTarget.textContent=on?'Hide percentages':'Show percentages';
+  };
+  grid.onpointerover=grid.onfocusin=e=>{const b=e.target.closest('[data-i]');if(b)$('pairHint').textContent=b.title};
+  grid.onclick=e=>{
+    const b=e.target.closest('button');if(!b)return;
+    $('modal').close();
+    if(b.dataset.member!=null)showTab('members',units[+b.dataset.member].name);
+    else showTab('members',units[+b.dataset.i].name,units[+b.dataset.j].id);
+  };
 }
 

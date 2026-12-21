@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy.io import savemat
+from scipy.ndimage import gaussian_filter1d
 
 from audit import Audit
 from features import choose_config
@@ -202,6 +203,117 @@ class TestChainAudit(unittest.TestCase):
                     )
                 )
         self.assertFalse(a.log.exists())
+
+    def test_raster_window_and_unmodified_rate(self):
+        times = np.array([0.0, 700, 999.25, 1000, 1499.875, 1500, 2200])
+        response = sdf(times, dict(Trigger=[4000, 1000, np.nan], Press=[np.nan]), "test")
+        self.assertEqual(response["window"], (-300, 500))
+        self.assertEqual(list(response["curves"]), ["Trigger"])
+        d = response["curves"]["Trigger"]
+        self.assertEqual(d["n"], 2)
+        self.assertEqual(d["raster"], [[-300, -0.75, 0, 499.875], []])
+        counts = np.zeros(80)
+        counts[[0, 29, 30, 79]] = 1
+        np.testing.assert_equal(d["t"], np.arange(-295, 500, 10))
+        np.testing.assert_equal(d["v"], gaussian_filter1d(counts * 50, 2.5).round(4))
+
+    def test_binary_rasters_use_only_matching_correct_events(self):
+        (self.root / "Behavior.csv").write_text(
+            "RatName,SessionName,Performance,TriggerTime,RewardTime,ReleaseTime\n"
+            "A,1,Correct,3000,3200,\nA,1,Correct,1000,,\nA,1,Late,2000,2300,2200\n"
+            "B,1,Correct,1000,1200,1100\nA,3,Correct,2000,2200,2100\n"
+        )
+        b = self.load().b
+        result = b.trace(b.index["t1"])["sdf"]
+        self.assertIn("correct trials", result["label"])
+        self.assertEqual(set(result["curves"]), {"Trigger", "Reward"})
+        train = np.arange(0, 6000, 22)
+        for k, events in [("Trigger", [1000, 3000]), ("Reward", [3200])]:
+            d = result["curves"][k]
+            expected = [[t - e for t in train if e - 300 <= t < e + 500] for e in events]
+            self.assertEqual(d["raster"], expected)
+            self.assertEqual(d["n"], len(events))
+        self.assertFalse(b.trace(b.index["d2"])["sdf"]["curves"])
+        json.dumps(result, allow_nan=False)
+
+    def test_saved_rasters_use_only_trials_in_the_mean(self):
+        def marker(t, y):
+            return dict(event_time=t, t_sdf=[-20, 0, 20], data_sdf=y)
+
+        trials = [
+            dict(outcome="Correct", trigger=marker(7000, [0, 1, 2]), poke=marker(7100, [1, 2, 3])),
+            dict(outcome="Late", trigger=marker(2000, [4, 5, 6])),
+            dict(outcome="Correct", trigger=marker(3000, [1, np.nan, 3])),
+            dict(outcome="Correct", trigger=marker([], [5, 3, 2])),
+            dict(outcome="Correct", trigger=marker(1000, [4, 3, 2])),
+        ]
+        savemat(
+            self.root / "t1.mat", {"s": dict(unit_id="t1", sdfs_trials=np.array(trials, dtype=object))}
+        )
+        self.cfg["saved"] = str(self.root)
+        b = self.load().b
+        result = b.trace(b.index["t1"])["sdf"]
+        self.assertIn("Saved SDF", result["label"])
+        self.assertEqual(set(result["curves"]), {"Trigger", "Poke"})
+        self.assertEqual(result["curves"]["Poke"]["raster"], [[]])
+        d = result["curves"]["Trigger"]
+        self.assertEqual(d["t"], [-20, 0, 20])
+        self.assertEqual(d["v"], [2, 2, 2])
+        self.assertEqual(d["n"], 2)
+        self.assertEqual(d["raster"], [[t - 1000 for t in range(0, 6000, 22) if 700 <= t < 1500], []])
+        json.dumps(result, allow_nan=False)
+
+    def test_raw_marks_only_first_valve_per_correct_press(self):
+        behavior = dict(
+            Labels=np.array(["LeverPress", "Trigger", "LeverRelease", "ValveOnset"], dtype=object),
+            LabelMarkers=[1, 2, 3, 4],
+            EventTimings=[50, 1000, 1100, 1200, 1300, 1350, 2000, 2100, 2200, 2300, 3000, 3150],
+            EventMarkers=[4, 1, 2, 3, 4, 4, 1, 2, 3, 4, 1, 3],
+            CorrectIndex=[1, 3],
+        )
+        units = dict(
+            SpikeNotes=[5, 1], SpikeTimes=dict(timings=[1101.25, 1280], wave_mean=np.arange(64.0))
+        )
+        path = self.root / "raw.mat"
+        savemat(path, {"r": dict(Behavior=behavior, Units=units)})
+        with Raw(path) as raw:
+            t, _ = raw.get(self.study[1].iloc[0])
+            curves = sdf(t, *raw.events())["curves"]
+        self.assertEqual(curves["Trigger"]["raster"], [[1.25, 180]])
+        self.assertEqual(curves["Reward"]["raster"], [[-198.75, -20]])
+        self.assertEqual(curves["Release"]["raster"], [[-98.75, 80], []])
+        self.assertEqual(curves["Press"]["n"], 2)
+
+    def test_all_pairs_patterns(self):
+        from consistency import review
+
+        cube = [
+            [None if i == j else 0.97 if i < 4 and j < 4 else 0.01 for i in range(5)] for j in range(5)
+        ]
+        self.assertTrue(review(cube)["rows"][4]["outlier"])
+        cube[4][0] = cube[0][4] = None
+        self.assertFalse(review(cube)["rows"][4]["isolated"])
+        groups = [
+            [None if i == j else 0.96 if i % 2 == j % 2 else 0.04 for i in range(6)] for j in range(6)
+        ]
+        result = review(groups)
+        self.assertEqual(len(result["conflicts"]), 1)
+        self.assertEqual(result["stats"]["scored"], 15)
+        self.assertFalse(any(d["outlier"] for d in result["rows"]))
+        self.assertFalse(review([[None] * 4 for _ in range(4)])["conflicts"])
+
+    def test_long_range_inspection_is_read_only(self):
+        a = self.load()
+        a.change(dict(op="move", unit="d2", track="10", donor="11", confirmed=True, version="initial"))
+        before = a.log.read_bytes()
+        self.assertEqual(a.detail("10", 3)["check"]["stats"]["total"], 3)
+        a.compare(a.b.index["t1"], a.b.index["t3"])
+        with self.assertRaisesRegex(ValueError, "adjacent"):
+            a.change(dict(op="approve", unit="t1", other="t3", track="10", version=a.state["version"]))
+        export = Path(a.export(a.state["version"])["folder"])
+        self.assertEqual(len(pd.read_csv(export / "AllPairs.csv")), 3)
+        self.assertEqual(len(pd.read_csv(export / "MemberSupport.csv")), 8)
+        self.assertEqual(a.log.read_bytes(), before)
 
     def test_mat_inputs(self):
         trial = dict(

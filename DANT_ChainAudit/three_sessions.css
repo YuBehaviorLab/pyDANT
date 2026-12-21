@@ -1,0 +1,84 @@
+body{min-width:320px}
+#brand{font-size:18px}
+#workspace{max-width:1610px;margin:0 auto;padding:0 26px 18px}
+#switcher{margin:18px 0}
+#animals button{padding:8px 16px}
+#animals span{font-weight:450;font-size:13px;margin-left:14px}
+#total{color:var(--teal);font-weight:650}
+#layout{display:grid;grid-template-columns:246px minmax(0,1fr);gap:16px}
+#queue,#reviewPane{height:calc(100dvh - 233px);min-height:465px}
+#queue{display:flex;flex-direction:column;overflow:hidden}
+.tools{padding:16px 15px 7px;display:grid;gap:10px;border-bottom:1px solid var(--line)}
+.tools input,.tools select{width:100%;font-size:13px}
+#candidates{overflow:auto;overscroll-behavior:contain}
+#candidates button{border:0;border-bottom:1px solid #e2eaed;border-radius:0;width:100%;padding:10px 15px;text-align:left}
+#candidates button[aria-current=true]{background:var(--tint);box-shadow:inset 4px 0 var(--teal)}
+#candidates .fine{font-weight:450;margin-top:3px}
+.score{font-size:13px;color:#285763}
+.weak{color:#a34012}
+.kept{color:var(--teal)}
+#reviewPane{padding:0 20px 20px;overflow:auto;position:relative}
+#topRow{position:sticky;top:0;z-index:4;background:white;padding:14px 0;border-bottom:1px solid var(--line)}
+#topRow h2{font-size:18px}
+#choices{gap:5px}
+#choices [data-vote=Keep]{color:#01675c;border-color:#85c1b3}
+#choices [data-vote=Reject]{color:#aa4020}
+#choices [data-vote=Keep][aria-pressed=true]{background:#087367;color:white}
+#choices [data-vote=Hold][aria-pressed=true]{background:#ffedc9;color:#7b3d00}
+#choices [data-vote=Reject][aria-pressed=true]{background:#ac3c23;color:white}
+#choices [data-vote=Pending]{font-size:12px;border:none;color:var(--muted)}
+#sessionCards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:14px 0}
+#sessionCards div{background:#f2f7f9;border-radius:7px;padding:9px 13px}
+#sessionCards i{margin-right:7px}
+#sessionCards small{color:var(--muted);font-weight:450;margin-left:8px}
+#sessionCards span{font-size:13px;color:var(--muted);display:block;overflow-wrap:anywhere;margin-top:3px}
+#views{padding-bottom:14px;border-bottom:1px solid var(--line);gap:7px}
+#views button{font-size:13px;flex:1;padding:7px}
+#views button b{margin-left:9px}
+#views button.on b{color:white}
+#chart{padding-top:10px}
+#chart .waveBar{margin:0 0 12px}
+#chart .historyItem{white-space:normal;cursor:pointer}
+#chart .mapPair svg{max-height:39vh}
+#chart .metrics{margin:0 0 10px}
+#chart .waveOverlay{grid-template-columns:223px minmax(192px,.83fr) minmax(210px,1fr)}
+#chart .waveGrid{max-height:39vh}
+#chart .waveDate button{font-size:12px;white-space:normal;text-align:left}
+#chart .waveDate i{margin-right:5px}
+#chart .waveGrid:not(.tall) .footprint svg{max-height:36vh!important}
+#chart .waveDatesList .line{margin-left:0}
+#chart .historyWaves p{margin:5px 0 10px}
+#chart .tripletPlots{padding-top:12px;border-top:1px solid var(--line)}
+#chart .tripletPlots svg{max-height:174px}
+#blank{padding:30px;color:var(--muted)}
+#error{color:#8c3015;border:1px solid #edbb9c;background:#fff4ed;border-radius:8px;padding:13px;margin-bottom:12px}
+footer{margin-top:12px;padding:12px 16px;font-size:13px}
+#saveMessage{color:var(--teal)}
+#path{margin-top:4px}
+@media(max-width:1070px){
+ #workspace{padding:0 12px 14px}
+ #layout{grid-template-columns:200px minmax(0,1fr);gap:10px}
+ #reviewPane{padding:0 13px 15px}
+ #chart .waveOverlay{grid-template-columns:minmax(200px,1fr) 1fr}
+ #chart .waveSites{grid-row:2;grid-column:1/-1}
+ #chart .waveZoom{grid-column:2;grid-row:1}
+ #topRow{position:relative}
+}
+@media(max-width:790px){
+ header{gap:10px;padding:0 12px}#crumb,.local{display:none}
+ #layout{grid-template-columns:1fr}
+ #queue{height:192px;min-height:0}
+ .tools{grid-template-columns:1fr 1fr;padding:8px}
+ .tools .line{display:none}
+ #reviewPane{height:auto;min-height:220px}
+ #sessionCards small{display:block;margin-left:0}
+ #sessionCards div{padding:7px}
+ #animals button{padding:7px 9px}
+ #animals span{display:block;margin:0}
+}
+@media(max-width:560px){
+ #chart .waveOverlay,#chart .plots{grid-template-columns:1fr}
+ #chart .waveZoom,#chart .waveSites{grid-column:1;grid-row:auto}
+ #sessionCards span{font-size:11px}
+ #sessionCards b{font-size:12px}
+}

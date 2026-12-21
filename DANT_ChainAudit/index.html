@@ -6,7 +6,10 @@
 <title>DANT · Chain Audit</title>
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="data:,">
+<link rel="stylesheet" href="window_panel.css">
+<script defer src="window_panel.js"></script>
 <script defer src="probe.js"></script>
+<script defer src="responses.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -25,7 +28,7 @@
 <div id="message" role="alert" hidden></div>
 <main id="home" class="shell" hidden>
   <div class="line wrap"><div><div class="eyebrow">Recording library</div><h1>Choose a recording set</h1></div>
-    <div class="grow"></div><div id="totals" class="row"></div>
+    <div class="grow"></div><a id="threeSessions" class="threeEntry" href="/three-sessions" target="_blank" rel="noopener" hidden>Three sessions · Step 12a →</a><div id="totals" class="row"></div>
   </div>
   <div class="box inputs">
     <div class="line wrap"><b id="sourceName"></b><span class="file grow" id="unitPath"></span><button id="config">Data sources</button></div>

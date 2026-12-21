@@ -9,7 +9,8 @@ import pandas as pd
 from scipy.io import loadmat
 from scipy.ndimage import gaussian_filter1d
 
-EVENTS = ("Press", "Trigger", "Release")
+EVENTS = ("Press", "Trigger", "Release", "Reward")
+DISPLAY_WINDOW = (-300, 500)  # ms, left-inclusive and right-exclusive
 VERSION = "sources-4"
 
 
@@ -350,6 +351,7 @@ class Raw:
             "Press": press,
             "Trigger": select("trigger"),
             "Release": select("leverrelease", "release"),
+            "Reward": select("valveonset") if "valveonset" in codes else select("reward"),
         }
         if not len(press) or "CorrectIndex" not in b:
             return raw, "r · all recorded events"
@@ -364,7 +366,8 @@ class Raw:
 
         rel = first(raw["Release"], hi)
         trig = first(raw["Trigger"], np.where(np.isfinite(rel), rel, hi))
-        return {"Press": lo, "Release": rel, "Trigger": trig}, "r · correct presses and their markers"
+        paired = {"Press": lo, "Release": rel, "Trigger": trig, "Reward": first(raw["Reward"], hi)}
+        return paired, "r · correct presses and their markers"
 
 
 def raw_file(folder, row):
@@ -401,9 +404,19 @@ def behavior(folder, rat):
     }
 
 
+def spike_raster(spikes, times):
+    """One row per contributing event. Keep silent trials and unbinned spike times in ms."""
+    start, stop = DISPLAY_WINDOW
+    times = vector(times)
+    times = np.sort(times[np.isfinite(times)])
+    left = np.searchsorted(spikes, times + start)
+    right = np.searchsorted(spikes, times + stop)
+    return [(spikes[a:b] - t).tolist() for a, b, t in zip(left, right, times)]
+
+
 def sdf(spikes, event_map, label):
     curves = {}
-    edges = np.arange(-300, 501, 10)
+    edges = np.arange(DISPLAY_WINDOW[0], DISPLAY_WINDOW[1] + 1, 10)
     for k, times in event_map.items():
         t = vector(times)
         t = t[np.isfinite(t)]
@@ -416,11 +429,12 @@ def sdf(spikes, event_map, label):
             t=(edges[:-1] + 5).tolist(),
             v=gaussian_filter1d(counts * 100 / len(t), 2.5).round(4).tolist(),
             n=len(t),
+            raster=spike_raster(spikes, t),
         )
-    return dict(label=label + " · 10 ms bins, σ 25 ms", curves=curves)
+    return dict(label=label + " · 10 ms bins, σ 25 ms", curves=curves, window=DISPLAY_WINDOW)
 
 
-def existing_sdf(path, name):
+def existing_sdf(path, name, spikes=None):
     """Read the lab's per-trial SDF, on the time axis and bandwidth stored in the file."""
     s = loadmat(path, simplify_cells=True, variable_names=["s"])["s"]
     required(str(s["unit_id"]) == name, "SDF UnitID differs from Units.csv")
@@ -428,26 +442,40 @@ def existing_sdf(path, name):
         t for t in np.atleast_1d(s["sdfs_trials"]).ravel() if scalar_field(t, "outcome") == "Correct"
     ]
     curves = {}
-    for event in EVENTS:
-        values = []
+    # A stored poke is kept distinct from a valve marker.
+    for event in (*EVENTS, "Poke"):
+        values, times = [], []
         for t in trials:
             item = scalar_field(t, event.lower())
-            if not isinstance(item, dict) or not np.isfinite(float(item["event_time"])):
+            if not isinstance(item, dict):
                 continue
-            grid, y = vector(item["t_sdf"]), vector(item["data_sdf"])
-            if not len(grid) or len(y) != len(grid) or not np.isfinite(y).all():
+            onset = vector(item.get("event_time", []))
+            if onset.size != 1 or not np.isfinite(onset[0]):
+                continue
+            grid, y = vector(item.get("t_sdf", [])), vector(item.get("data_sdf", []))
+            if (
+                not len(grid)
+                or len(y) != len(grid)
+                or not np.isfinite(grid).all()
+                or not np.isfinite(y).all()
+            ):
                 continue
             if not values:
                 axis = grid
                 required(np.all(np.diff(axis) > 0), "SDF axis must increase")
             required(np.array_equal(axis, grid), "Inconsistent saved SDF grid")
             values.append(y)
+            times.append(onset[0])
         if values:
             curves[event] = dict(
                 t=axis.tolist(), v=np.mean(values, axis=0).round(4).tolist(), n=len(values)
             )
+            if spikes is not None:
+                curves[event]["raster"] = spike_raster(spikes, times)
     required(bool(curves), "No saved correct-trial SDF curves")
     sd = s.get("meta", {}).get("sdf_sigma_kernel")
     return dict(
-        label="Saved SDF · correct trials" + (f" · σ {sd} ms" if sd is not None else ""), curves=curves
+        label="Saved SDF · correct trials" + (f" · σ {sd} ms" if sd is not None else ""),
+        curves=curves,
+        window=DISPLAY_WINDOW,
     )

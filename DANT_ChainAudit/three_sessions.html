@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DANT · Three sessions</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="three_sessions.css">
+<link rel="stylesheet" href="window_panel.css">
+<script defer src="window_panel.js"></script>
+<script defer src="probe.js"></script>
+<script defer src="three_sessions.js"></script>
+</head>
+<body>
+<header>
+  <div id="brand"><svg width="42" height="30" viewBox="0 0 42 30" aria-hidden="true">
+    <path d="M7 21L21 8L35 18" stroke="#63c9ba" stroke-width="3" fill="none"/>
+    <g fill="#123746" stroke="#6cebd0" stroke-width="2.6"><circle cx="7" cy="21" r="4"/><circle cx="21" cy="8" r="4"/><circle cx="35" cy="18" r="4"/></g>
+  </svg>DANT <b>Chain Audit</b></div>
+  <div id="crumb">Three sessions</div><div class="grow"></div>
+  <span class="local"><i></i> Local only</span><button id="help">How to review</button>
+</header>
+<main id="workspace">
+  <section class="line wrap" id="switcher"><div id="animals" class="row wrap"></div><div id="total"></div></section>
+  <div id="error" role="alert" hidden></div>
+  <div id="layout" hidden>
+    <aside class="box" id="queue">
+      <div class="tools">
+        <div class="line"><h3>Matched tracks</h3><span id="shown" class="fine"></span></div>
+        <input id="query" type="search" placeholder="Cluster, DANT ID or unit" aria-label="Search tracks">
+        <select id="filter" aria-label="Review status">
+          <option value="All">All tracks</option><option>Pending</option><option>Hold</option>
+          <option>Keep</option><option>Reject</option><option value="Check">Weak or unscored</option>
+        </select>
+        <div class="line fine"><span>Cluster</span><span>Lowest P(same)</span></div>
+      </div>
+      <div id="candidates"></div>
+    </aside>
+    <section class="box" id="reviewPane">
+      <div id="blank" role="status">Loading recording data…</div>
+      <div id="content" hidden>
+        <div class="line wrap" id="topRow">
+          <div class="grow"><h2 id="name"></h2><div id="state" class="fine"></div></div>
+          <div id="choices" class="row wrap" role="group" aria-label="Identity across all three sessions">
+            <button data-vote="Keep" title="Same neuron on all three dates (K)">Keep</button>
+            <button data-vote="Hold" title="Uncertain (H)">Hold</button>
+            <button data-vote="Reject" title="At least one mismatch (R)">Reject</button>
+            <button data-vote="Pending" title="Clear decision">Clear</button>
+          </div>
+          <button class="primary" id="next">Next pending →</button>
+        </div>
+        <div id="sessionCards"></div>
+        <div id="views" class="row wrap" role="group" aria-label="Session comparison"></div>
+        <div id="chart"></div>
+      </div>
+    </section>
+  </div>
+  <footer class="box">
+    <div class="line wrap"><strong id="saveMessage" role="status">Loading the Step 12a list…</strong>
+    <label><input type="checkbox" id="advance" checked> Advance after a decision</label></div>
+    <div id="path" class="file"></div>
+  </footer>
+</main>
+<dialog id="guide">
+  <div class="line"><h2>Check one neuron on three dates</h2><button id="close">Close</button></div>
+  <p>Choose a rat. Each track has exactly three selected recordings. The first rows have missing or low pair scores. Every track needs an explicit decision.</p>
+  <p>Compare all three waveforms together, then use the session buttons to compare any two. The blue A and orange B labels indicate the earlier and later recording in the selected pair. Check the multichannel shape, autocorrelogram and position after drift correction.</p>
+  <p>Each P(same) is the saved Step 12a score from the full rat model. The 38-site analysis averages the two peak-centered correlations. Matched PSTH r ≥ 0.5 screens training positives only. Each prediction holds out the entire test cluster. A dash indicates unavailable evidence. The view hides task responses and other sessions.</p>
+  <p><b>K · Keep</b> for one neuron on all three dates. <b>H · Hold</b> for uncertainty. <b>R · Reject</b> for a mismatch. Only Keep enters the reviewed figure. Use Clear to return a track to Pending.</p>
+  <p>Use ← and → for tracks, 1–3 for pairs, 0 for all three and P for positions. Next pending stays in this rat. Select another rat when ready.</p>
+  <p>Each decision saves the combined CSV on this computer. DANT membership and whole-chain approvals stay unchanged.</p>
+</dialog>
+</body>
+</html>

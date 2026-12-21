@@ -11,6 +11,7 @@ import pandas as pd
 from scipy.ndimage import gaussian_filter1d
 
 from probe import ProbeView
+from waveform_windows import METHOD, Windows
 from sources import (
     Binaries,
     Raw,
@@ -86,6 +87,7 @@ class Bank:
         self.src = None
         self.beh = None
         self.patches = None
+        self.windows = None
         self.method = "Peak channel"
         self.membership = hashlib.sha256(
             df[["RatName", "SessionName", "UnitName", "ClusterID"]].to_csv(index=False).encode()
@@ -203,6 +205,10 @@ class Bank:
                 self.probe.grid = grid[:, :3]
                 if all_contacts.shape[1] == 2:
                     self.probe.attach_views(self, order, all_contacts, all_waves)
+            if self.cfg.get("windows", True) and (self.ref / "windows_v1").is_dir():
+                progress("Checking the full-shank waveform library")
+                self.windows = Windows(self.ref, self.names, self.shank)
+                self.method = METHOD
         else:
             self.probe.load_view_templates(self)
 
@@ -213,30 +219,30 @@ class Bank:
         opened = nullcontext(self.src) if binary else Raw(raw_file(self.cfg["raw"], row))
         warnings = []
         result = None
-        if self.cfg["saved"]:
-            path = path_for(self.cfg["saved"], row.UnitName + ".mat")
-            if path.is_file():
-                try:
-                    result = existing_sdf(path, row.UnitName)
-                except (
-                    OSError,
-                    ValueError,
-                    KeyError,
-                    TypeError,
-                    NotImplementedError,
-                    IndexError,
-                ) as exc:
-                    warnings.append(f"Saved SDF unavailable ({exc}). Recomputed if possible.")
-            else:
-                warnings.append("No saved SDF for this unit. Using the recording.")
         with opened as src:
+            t, _ = src.get(row)
+            if self.cfg["saved"]:
+                path = path_for(self.cfg["saved"], row.UnitName + ".mat")
+                if path.is_file():
+                    try:
+                        result = existing_sdf(path, row.UnitName, spikes=t)
+                    except (
+                        OSError,
+                        ValueError,
+                        KeyError,
+                        TypeError,
+                        NotImplementedError,
+                        IndexError,
+                    ) as exc:
+                        warnings.append(f"Saved SDF unavailable ({exc}). Recomputed if possible.")
+                else:
+                    warnings.append("No saved SDF for this unit. Using the recording.")
             try:
                 sites = src.sites(row) if self.patches is None and self.probe.templates is None else []
             except (OSError, ValueError, KeyError, IndexError) as exc:
                 sites = []
                 warnings.append(f"Multichannel view unavailable ({exc})")
             if result is None:
-                t, _ = src.get(row)
                 events = {}
                 if not binary:
                     try:
@@ -249,6 +255,8 @@ class Bank:
                     events, label = self.beh.get(row.SessionName, ({}, "No event times"))
                 result = sdf(t, events, label)
         frames = self.probe.frames(i)
+        if self.windows is not None:
+            frames = dict(corrected=self.windows.view([i])[0], raw=self.windows.view([i], raw=True)[0])
         if frames:
             sites = frames["corrected"]
         elif self.patches is not None:

@@ -6,4 +6,12 @@ runs/
 *.bin
 *.npz
 *.csv
-
+*.npy
+*.csv.gz
+*.h5
+*.hdf5
+.env
+.env.*
+data/
+Data/
+results/

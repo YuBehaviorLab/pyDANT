@@ -249,3 +249,114 @@ dialog .file{padding:10px;border-radius:5px;background:#edf3f5}
   .chainRow.withPosition{grid-template-columns:1.25fr 1.25fr 1fr 1fr 48px;gap:4px;padding:5px 0}
   .chainRow.withPosition>span,.chainRow.withPosition>b{font-size:10px;overflow-wrap:anywhere}
 }
+
+/* Spike rasters and mean response share horizontal margins, window and event zero. */
+.responseTools{gap:7px}
+.responseTools select{font-size:12px;padding:6px 10px}
+.responseKey,.responseSource{font-size:12px;gap:5px 18px;margin:9px 0;overflow-wrap:anywhere}
+.responseUnit b{font-weight:750}
+.responseKey .responseUnit{font-weight:600}
+.responseKey .responseUnit b{color:white;border-radius:4px;padding:2px 5px;margin-right:3px}
+.responseKey .blue b{background:var(--a)}
+.responseKey .orange b{background:var(--b)}
+.eventGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.eventGrid[data-columns="1"]{grid-template-columns:minmax(0,1fr)}
+.eventPanel{min-width:0;border:1px solid var(--line);border-radius:9px;padding:10px 14px 9px}
+.eventPanel h4{font-size:14px;margin:0}
+.rasterLabel{font-size:12px;font-weight:550;margin:6px 0 4px}
+.rasterLabel .responseUnit b{margin-right:4px}
+.rasterMissing{margin-top:6px;height:calc(var(--row-height) + 21px);display:grid;place-items:center;background:#f7fafb;border-radius:5px}
+.responseAxis{position:relative;margin:0 15px 0 36px;color:var(--muted);font-size:11px;
+  box-shadow:inset 1px 0 var(--line),inset 0 1px var(--line),inset 0 -1px var(--line)}
+.responseAxis::before{content:"";position:absolute;inset:0 auto 0 var(--zero);border-left:1px dashed #7a929e;pointer-events:none}
+.responseAxis svg{width:100%;height:100%;position:relative;display:block}
+.responseAxis .axisTop,.responseAxis .axisBottom,.responseAxis .axisCenter{position:absolute;right:calc(100% + 5px)}
+.responseAxis .axisTop{top:-3px}
+.responseAxis .axisBottom{bottom:-3px}
+.responseAxis .axisCenter{top:50%;transform:translateY(-50%)}
+.rasterAxis{background:#f8fbfc;cursor:crosshair}
+.spikeTicks{fill:none;stroke-width:1.35}
+.blue .spikeTicks{stroke:var(--a)}
+.orange .spikeTicks{stroke:var(--b)}
+.rowCursor{position:absolute;pointer-events:none;left:0;right:0;height:3px;transform:translateY(-50%);background:#0b756d30}
+.rateAxis{height:105px;margin-top:13px;background:linear-gradient(transparent calc(50% - .5px),#e4ebef 50%,transparent calc(50% + .5px))}
+.rateAxis.large{height:137px}
+.rateAxis svg{overflow:visible;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;fill:none}
+.timeTicks span{position:absolute;top:calc(100% + 3px);transform:translateX(-50%)}
+.axisCaption{text-align:center;margin:21px 0 0 21px;font-size:11px;color:var(--muted)}
+.rasterHint{margin-top:8px}
+@container inspector (min-width:810px){.eventGrid[data-columns="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container inspector (max-width:560px){.eventGrid{grid-template-columns:minmax(0,1fr)}}
+#compareNav select{max-width:100%;padding:5px 7px;font-size:12px;color:var(--a);font-weight:600}
+kbd{font:inherit;border:1px solid currentColor;padding:0 4px;border-radius:4px;margin-left:3px;font-size:11px}
+.historyTabs{position:sticky;top:-23px;background:white;padding:10px 0;z-index:3;border-bottom:1px solid var(--line)}
+.historyTabs select{width:auto;margin-left:auto}
+.historyItem{display:grid;width:100%;min-width:0;grid-template-columns:minmax(115px,24%) 1fr;align-items:center;gap:8px;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;white-space:normal;font-size:12px;padding:8px}
+.historyItem svg{width:100%;min-width:0;background:#f7fafb}
+.historyMaps{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+.historyMaps .historyItem{display:block;align-self:start;border:1px solid var(--line);border-radius:7px}
+.historyMaps .footprint{margin:6px 0}
+.historyGuide{padding:10px 0}
+@media(max-width:545px){.historyItem{grid-template-columns:1fr}.historyTabs{gap:4px}.historyTabs button{padding:6px 5px}}
+.flagPairs{color:#904413;background:#fff4e3}
+.matrixScroll{overflow:auto;max-height:51vh;margin:14px 0}
+.matrixGrid{display:grid;grid-template-columns:122px repeat(var(--n),minmax(22px,1fr)) 96px 67px 67px;gap:2px;font:12px/1.35 -apple-system,BlinkMacSystemFont,sans-serif;text-align:center;grid-auto-rows:var(--cellHeight);align-items:stretch;--cellHeight:clamp(15px,calc(51vh / (var(--n) + 1) - 2px),23px)}
+.matrixGrid button{min-width:0;padding:0;border:none;border-radius:3px;font-size:12px}
+.matrixGrid button:hover{outline:2px solid var(--a);z-index:1}
+.matrixGrid>b{position:sticky;top:0;background:white;z-index:2}
+.matrixGrid .pairName{position:sticky;left:0;z-index:1;text-align:left}
+.matrixPanel i{display:inline-block;width:11px;height:11px;border-radius:2px}
+.matrixGrid>span,.matrixGrid>b{line-height:var(--cellHeight)}
+.pairHigh{background:#08766c}.pairLow{background:#e69047}.pairMid{background:#c6dce8}.pairSelf{background:#395265}
+.pairUnknown{background:repeating-linear-gradient(45deg,#f5f8fa,#f5f8fa 3px,#dfe8ed 3px,#dfe8ed 5px)}
+#pairHint{min-height:22px}
+
+/* All member comparisons and display-only waveform selection. */
+.chainViews{gap:6px;margin:7px 0}
+.chainViews button{flex:1}
+#modal:has(.matrixPanel),#modal:has(.historyWaves){width:min(1140px,96vw);max-width:96vw}
+.pairTools,.waveBar{margin:14px 0}
+.matrixGrid button[data-i]>span{display:none}
+.matrixGrid.values{--cellHeight:23px;grid-template-columns:122px repeat(var(--n),minmax(54px,1fr)) 96px 67px 67px}
+.matrixGrid.values button[data-i]>span{display:inline;font-size:11px}
+.matrixGrid .pairHigh{color:white}
+.matrixGrid button[data-i]:hover,.matrixGrid button[data-i]:focus-visible{color:#153b50;background:#e5fbf8;outline:2px solid var(--a);outline-offset:0}
+.matrixGrid .currentPair{box-shadow:inset 0 0 0 2px #172e46,inset 0 0 0 3px white}
+.matrixGrid>b:first-child{left:0;z-index:3}
+#pairHint{padding:6px 9px;border-radius:5px;background:#eff5f7;color:#264756}
+.waveOverlay{display:grid;grid-template-columns:248px minmax(220px,.9fr) minmax(255px,1fr);align-items:start;gap:18px}
+.waveOverlay.peakOnly{grid-template-columns:248px minmax(0,1fr)}
+.waveKeys,.waveGrid{max-height:48vh;overflow:auto;overscroll-behavior:contain}
+.waveDatesList .line{margin:0 7px 6px}
+.waveDate{display:flex;align-items:center;gap:3px;border-bottom:1px solid #e1eaed}
+.waveDate input{width:15px;height:15px;flex:none}
+.waveDate button{display:flex;align-items:center;justify-content:space-between;flex:1;border:0;background:transparent;font-size:12px;padding:7px 4px}
+.waveDate.hotDate{background:#fff0e4}
+.waveDate button[aria-pressed=true]{color:var(--b)}
+.waveSites h3{margin-bottom:6px}
+.waveGrid:not(.tall) .footprint svg{max-height:45vh!important}
+.waveGrid .siteTrace:focus-visible rect{stroke-width:2px}
+.waveOverlay polyline[data-trace]{opacity:.43;cursor:inherit;pointer-events:none}
+.waveOverlay #zoomPlot polyline[data-trace]{pointer-events:stroke;cursor:pointer}
+.waveOverlay polyline.hotTrace{opacity:1;stroke:#c65218;stroke-width:2.2px}
+.waveReadout{margin-top:14px;padding:12px 14px;background:#fff6ed;border-radius:9px;border-left:4px solid var(--b);font-size:13px}
+.waveReadout b{color:var(--b)}
+.waveZoom,.waveSites,.waveDatesList{min-width:0}
+.waveZoom svg.plot{display:block;width:100%;max-height:35vh}
+.waveZoom .line{min-height:30px;margin-bottom:2px}
+@media(max-width:945px){
+  .waveOverlay{grid-template-columns:235px minmax(0,1fr)}
+  .waveZoom{grid-column:2;grid-row:1}
+  .waveSites{grid-column:1/-1;max-width:380px;width:100%;justify-self:center}
+  .waveKeys{max-height:38vh}
+}
+@media(max-width:650px){
+  .waveOverlay,.waveOverlay.peakOnly{grid-template-columns:minmax(0,1fr)}
+  .waveZoom{grid-column:1;grid-row:auto}
+  .waveKeys{max-height:23vh}
+  .waveBar{gap:5px}
+  .waveBar .probeToggle button{padding:5px 6px}
+}
+
+.threeEntry{padding:9px 14px;border-radius:8px;background:var(--teal);color:white;font-weight:650;text-decoration:none}
+.threeEntry:hover{background:#04534f}

@@ -13,6 +13,8 @@ import numpy as np
 import pandas as pd
 from model import LAG, Model, WEAK
 from features import Bank
+from consistency import analyze, HIGH, SUPPORT, COVERAGE
+from itertools import combinations
 from sources import required
 
 
@@ -99,11 +101,15 @@ class Audit:
             if t:
                 self.members[t].append(i)
         self.links = {}
+        self.checks = getattr(self, "checks", {})
         self.summary = []
         for t, orig in self.model.original.items():
             ids = self.members.get(t, [])
             ids.sort(key=lambda i: b.date[i])
-            self.model.prime(zip(ids, ids[1:]))
+            key = tuple(ids)
+            if self.checks.get(t, (None,))[0] != key:
+                self.checks[t] = (key, analyze(self.model, ids))
+            check = self.checks[t][1]
             links = [self.link(t, i, j) for i, j in zip(ids, ids[1:])]
             self.links[t] = links
             n = len(ids)
@@ -113,6 +119,9 @@ class Audit:
             self.summary.append(
                 dict(
                     track=t,
+                    outliers=sum(row["outlier"] for row in check["rows"]),
+                    isolated=sum(row["isolated"] for row in check["rows"]),
+                    groups=len(check["conflicts"]),
                     local=b.alias.get(t, ""),
                     n=n,
                     weak=sum(map(low, links)),
@@ -149,8 +158,10 @@ class Audit:
             source=b.cfg["source"],
             metric=b.metric,
             method=b.method,
+            twoWindows=b.windows is not None,
             scope=b.scope,
             training=self.model.totals,
+            psthTraining=self.model.training,
             models=len(self.model.models),
             cut=WEAK,
             log=str(self.log),
@@ -248,6 +259,7 @@ class Audit:
         return dict(
             track=t,
             members=rows,
+            check=self.checks[t][1],
             probe=b.probe.metadata(b.shank[ids]),
             slots=slots,
             note=self.review.get(t, {}).get("note", ""),
@@ -389,6 +401,57 @@ class Audit:
                         note="'" + note if note.lstrip().startswith(("=", "-", "+", "@")) else note,
                     )
                 )
+        with (directory / "AllPairs.csv").open("w", newline="", encoding="utf-8") as pairs, (
+            directory / "MemberSupport.csv"
+        ).open("w", newline="", encoding="utf-8") as support:
+            pw, sw = csv.writer(pairs), csv.writer(support)
+            pw.writerow(
+                [
+                    "ClusterID",
+                    "UnitA",
+                    "UnitB",
+                    "SessionGap",
+                    "WaveR",
+                    "AcgR",
+                    "Distance_um",
+                    "BayesScore",
+                    "UnscoredReason",
+                    "WaveformMethod", "WaveR_A", "WaveR_B", "Sites_A", "Sites_B",
+                    "Coverage_A", "Coverage_B", "ShiftB_samples",
+                ]
+            )
+            fields = [
+                "total",
+                "scored",
+                "weak",
+                "strong",
+                "median",
+                "peerMedian",
+                "peerCount",
+                "isolated",
+                "outlier",
+            ]
+            sw.writerow(["ClusterID", "UnitName", *fields, "GroupConflicts"])
+            for t, ids in self.members.items():
+                check = self.checks[t][1]
+                for i, row in zip(ids, check["rows"]):
+                    sw.writerow([t, b.names[i], *[row[k] for k in fields], len(check["conflicts"])])
+                for i, j in combinations(ids, 2):
+                    pair = self.model.pair(i, j)
+                    detail = [None] * 6
+                    if b.windows is not None and b.shank[i] == b.shank[j]:
+                        w = b.windows.pair(i,j)
+                        detail = [w["a"], w["b"], *w["counts"], *w["energy"]]
+                    pw.writerow(
+                        [
+                            t,
+                            b.names[i],
+                            b.names[j],
+                            b.date[j] - b.date[i],
+                            *[pair[k] for k in ("w", "r", "d", "p", "reason")],
+                            b.method, *detail, pair["shiftB"],
+                        ]
+                    )
         records = []
         for t, ids in self.members.items():
             for a, c, val in zip(ids, ids[1:], self.links[t]):
@@ -437,7 +500,11 @@ class Audit:
                 group=b.title,
                 metric=b.metric,
                 method=b.method,
+                psthTraining=self.model.training,
                 weak_below=WEAK,
+                all_pairs=dict(
+                    high_above=HIGH, coverage_and_weak_fraction=COVERAGE, complete_support=SUPPORT
+                ),
                 max_waveform_shift_samples=LAG,
                 models={f"{i}-{j}": m for (i, j), m in self.model.models.items()},
             ),

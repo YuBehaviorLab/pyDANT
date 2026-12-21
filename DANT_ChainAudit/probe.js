@@ -1,5 +1,40 @@
 'use strict';
 
+// Shared by the full chain and focused session views.
+const $=s=>document.getElementById(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Number(n).toLocaleString('en-US');
+const num=(x,p=2)=>x==null?'—':Number(x).toFixed(p);
+const percent=x=>x==null?'—':x>.999?'>99.9%':x<.001?'<0.1%':num(100*x,1)+'%';
+const tag=(x,kind='')=>'<span class="tag '+kind+'">'+esc(x)+'</span>';
+const date=x=>esc(String(x).replace(/^(\d{4})(\d{2})(\d{2})(.*)$/,'$1-$2-$3 $4').trim());
+const colors=['#156ba5','#c65218'];
+const qty=(n,w)=>fmt(n)+' '+w+(n===1?'':'s');
+const byId=id=>chain.members.find(x=>x.id===id);
+const label=u=>u.ch?'Ch'+esc(u.ch)+(u.seq?' · U'+esc(u.seq):''):esc(u.name);
+
+function plot(lines,small=false){
+  lines=lines.filter(l=>l&&l.v.length);
+  if(!lines.length)return '<div class="fine">No curve available</div>';
+  const W=small?210:310,H=small?119:139,L=38,R=W-10,B=H-24,T=10;
+  const x0=Math.min(...lines.map(l=>l.t[0])),x1=Math.max(...lines.map(l=>l.t.at(-1)));
+  const values=lines.flatMap(l=>l.v),hi=Math.max(.01,...values),lo=Math.min(0,...values);
+  const x=t=>L+(R-L)*(t-x0)/Math.max(.01,x1-x0),y=v=>B-(B-T)*(v-lo)/(hi-lo);
+  let s='<svg class="plot" viewBox="0 0 '+W+' '+H+'">';
+  for(const v of [hi,...(lo<0?[0]:[]),lo]){
+    const txt=Math.abs(v)>=10?Math.round(v):+v.toFixed(2);
+    s+='<path d="M'+L+' '+y(v)+'H'+R+'" stroke="#dbe5ea"/><text x="'+(L-6)+'" y="'+(y(v)+4)+'" text-anchor="end">'+txt+'</text>';
+  }
+  if(x0<0&&x1>0)s+='<path d="M'+x(0)+' '+T+'V'+B+'" stroke="#99adb7" stroke-dasharray="3 3"/>';
+  for(const v of [x0,...(x0<0&&x1>0?[0]:[]),x1])s+='<text x="'+x(v)+'" y="'+(B+16)+'" text-anchor="middle">'+(+v.toFixed(2))+'</text>';
+  for(const l of lines)s+='<polyline points="'+l.v.map((v,i)=>x(l.t[i]).toFixed(2)+','+y(v).toFixed(2)).join(' ')+'" stroke="'+l.c+'" fill="none" stroke-width="1.9" stroke-linejoin="round"/>';
+  return s+'</svg>';
+}
+function panel(title,note,curves,small=false){
+  return '<div><div class="line wrap"><h3>'+title+'</h3><span class="fine">'+note+'</span></div>'+plot(curves,small)+'</div>';
+}
+
+
 // The two views share the same units, limits, session colors and selection.
 const probeView = (() => {
   let bySession=false, separated=false, rawFrame=false, align=true;
@@ -22,6 +57,10 @@ const probeView = (() => {
     return out;
   }
 
+  function sessionPalette(units){
+    const [first,last]=ext(units.map(u=>u.date));
+    return u=>'hsl('+(267-100*(u.date-first)/Math.max(1,last-first))+' 58% '+(43-9*(u.date-first)/Math.max(1,last-first))+'%)';
+  }
   function positions(el,a,b,openMember){
     const rows=chain.members, meta=chain.probe, candidate=b&&!byId(b.id);
     const all=candidate?[...rows,b]:rows, paired=all.filter(u=>u.position);
@@ -34,8 +73,8 @@ const probeView = (() => {
       return;
     }
     const timeView=bySession||!haveXY;
-    const [first,last]=ext(all.map(u=>u.date)), span=Math.max(1,last-first);
-    const dateColor=u=>'hsl('+(267-100*(u.date-first)/span)+' 58% '+(43-9*(u.date-first)/span)+'%)';
+    const [first,last]=ext(all.map(u=>u.date));
+    const dateColor=sessionPalette(all);
     const days=Array.from({length:last-first+1},(_,i)=>i+first);
     const dayMap=new Map(days.map(d=>[d,all.filter(u=>u.date===d)]));
     const shanks=unique(valid.map(u=>u.shank).filter(x=>x!=null));
@@ -50,7 +89,7 @@ const probeView = (() => {
     const scale=Math.max(Math.max(42,(top-bottom)*1.26)/(D-T),timeView?0:Math.max(70,(right-left)*1.35)/(R-L));
     const x=p=>(R+L)/2+(p-midX)/scale;
     const y=p=>(T+D)/2+(p-midY)/scale*(haveXY?-1:1);
-    const dayX=d=>first===last?(L+R)/2:L+13+(R-L-26)*(d-first)/span;
+    const dayX=d=>first===last?(L+R)/2:L+13+(R-L-26)*(d-first)/(last-first);
     const dateName=d=>date(overview.sessions[d]);
     const pointLabel=u=>u.id===b?.id?'B':u.id===a?.id?'A':'';
     const labelDate=u=>[pointLabel(u),when(u),label(u),shanks.length>1?'Shank '+esc(u.shank):''].filter(Boolean).join(' · ');
@@ -161,12 +200,12 @@ const probeView = (() => {
     const result=new Map();
     sites.forEach((rows,k)=>rows.forEach(([x,y,v])=>{
       const key=contactKey(x,y);
-      if(!result.has(key))result.set(key,{x,y,lines:[null,null]});
+      if(!result.has(key))result.set(key,{x,y,lines:Array(sites.length).fill(null)});
       result.get(key).lines[k]=v;
     }));
     return [...result.values()];
   }
-  function footprint(data,domain,amplitude,lag,interactive){
+  function footprint(data,domain,amplitude,lag,interactive,palette=colors){
     const xs=unique(domain.map(r=>r.x)),ys=unique(domain.map(r=>r.y));
     const pitch=values=>Math.min(...values.slice(1).map((v,i)=>v-values[i]).filter(v=>v>0));
     const dx=pitch(xs),dy=pitch(ys);
@@ -187,16 +226,16 @@ const probeView = (() => {
           path('M'+(-w/2)+' 0H'+w/2,'#cbd9df')+path('M0 -5V5','#cbd9df');
         lines.forEach((v,k)=>{
           if(!v)return;
-          const line=waveLine(v,colors[k],k?lag:0);
-          const pts=line.v.map((value,j)=>(w*(line.t[j]/(v.length-1)-.5)).toFixed(2)+','+(-value*20/amplitude).toFixed(2)).join(' ');
-          s+='<polyline points="'+pts+'" stroke="'+line.c+'" fill="none" stroke-width="1.65" stroke-linejoin="round"/>';
+          const line=waveLine(v,palette[k],k?lag:0);
+          const pts=line.v.map((value,j)=>(w*(line.t[j]/Math.max(1,v.length-1)-.5)).toFixed(2)+','+(-value*20/amplitude).toFixed(2)).join(' ');
+          s+='<polyline data-trace="'+k+'" points="'+pts+'" stroke="'+line.c+'" fill="none" stroke-width="1.65" stroke-linejoin="round"/>';
         });
         return s+'</g>';
       }).join('')+'</svg>';
     return '<div class="footprint">'+body+'</div>';
   }
-  function waveforms(el,traces,units,pair){
-    const shared=overview.method.startsWith('Shared'), native=overview.source==='r'&&!shared;
+  function waveforms(el,traces,units,pair,loader=null){
+    const shared=!!loader||overview.method.startsWith('Shared'), native=overview.source==='r'&&!shared;
     const hasFrames=traces.filter(Boolean).every(t=>t.rawSites);
     const sites=traces.map(t=>t?(hasFrames&&rawFrame?t.rawSites:t.sites):[]);
     const both=sites.every(rows=>rows.length>0);
@@ -206,10 +245,10 @@ const probeView = (() => {
     const split=both&&(!compatible||!common.length||separated);
     const amplitude=Math.max(.01,...all.flatMap(r=>r.lines.filter(Boolean).map(v=>Math.max(...v.map(Math.abs)))));
     const lag=align?pair?.shiftB||0:0, ampLabel=native?'source units':'µV';
-    const title=shared?'Shared corrected sites':'Peak channel';
+    const title=loader?'Mean over both 38-site windows':shared?'Shared corrected sites':'Peak channel';
     const legend=units.map((u,k)=>u?'<b class="'+(k?'orange':'blue')+'">'+(k?'B':'A')+' · '+when(u)+'</b>':'').join(' ');
     let html='<div class="line wrap"><div><h3>Spike waveforms</h3><div class="fine waveDates">'+legend+'</div></div>'+
-      (pair?.shiftB!=null?toggle('align','Unshifted','Aligned',align):'')+'</div>';
+      (pair?.shiftB!=null?toggle('align',loader?'Peak unshifted':'Unshifted',loader?'Peak aligned':'Aligned',align):'')+'</div>';
     if(pair?.shiftB!=null){
       const n=pair.shiftB;
       html+='<div class="alignInfo"><span>'+title+' · r at zero lag <b>'+num(pair.zeroR,3)+'</b></span>'+
@@ -221,6 +260,15 @@ const probeView = (() => {
       curves((t,k)=>waveLine(t.wave,colors[k],k?lag:0)));
     const acg=panel('Autocorrelogram','scaled · ms',curves((t,k)=>waveLine(t.acg,colors[k],0)));
     html+='<div class="plots peakPlots">'+peak+acg+'</div>';
+    if(loader&&sameShank){
+      el.innerHTML=html+'<div class="dualPanel"></div>';
+      drawWindowPlot(el.querySelector('.dualPanel'),loader);
+      for(const btn of el.querySelectorAll('[data-align]'))btn.onclick=()=>{
+        align=!!+btn.dataset.align;
+        waveforms(el,traces,units,pair,loader);
+      };
+      return;
+    }
     if(all.length){
       const counts=sites.map((a,k)=>traces[k]?'<b class="'+(k?'orange':'blue')+'">'+(k?'B':'A')+' · '+qty(a.length,'site')+'</b>':'').filter(Boolean);
       if(compatible)counts.push(common.length+' shared');
@@ -263,5 +311,170 @@ const probeView = (() => {
     const energy=r=>r.lines.reduce((s,v)=>s+(v?Math.max(...v)-Math.min(...v):0),0);
     enlarge(all.reduce((best,r,i)=>energy(r)>energy(all[best])?i:best,0));
   }
-  return {positions,waveforms};
+  function historyMap(sites,amplitude,color){
+    const rows=contacts([sites]);
+    return footprint(rows,rows,amplitude,0,false,[color]);
+  }
+  // A visual comparison only. Keep one trace per recording and one scale per view.
+  function historyWaves(host,rows,series,state,a,b){
+    const n=rows.length, palette=rows.map(sessionPalette(rows)), hidden=state.hidden;
+    const frames=series.every(t=>t.rawSites?.length);
+    const native=overview.source==='r'&&!overview.method.startsWith('Shared');
+    const sites=series.map(t=>frames&&state.raw?t.rawSites:t.sites);
+    const units=native?'source units':'µV';
+    const commonFrame=frames||native||overview.method.startsWith('Shared')||
+      (rows[0].original&&rows.every(u=>u.original===rows[0].original));
+    const sameShank=rows[0].shank!=null&&rows.every(u=>u.shank===rows[0].shank);
+    const havePair=rows.some(u=>u.id===a)&&rows.some(u=>u.id===b);
+    const size=v=>v.reduce((m,y)=>Math.max(m,Math.abs(y)),0);
+    const scale=Math.max(.01,...sites.map((s,i)=>s.length?Math.max(...s.map(r=>size(r[2]))):size(series[i].wave)));
+    const frame=frames?(state.raw?'Raw sites':'Drift-corrected sites'):native?'Native sites':'Corrected sites';
+    const member=(u,i)=>'<i style="background:'+palette[i]+'"></i> '+(i+1)+' · '+when(u)+
+      (u.id===a?' <b class="blue">A</b>':u.id===b?' <b class="orange">B</b>':'');
+    const visibleCount=()=>n-hidden.size+' of '+n+' shown';
+    const again=()=>historyWaves(host,rows,series,state,a,b);
+    host.innerHTML='<div class="historyWaves"><div class="row wrap waveBar">'+
+      toggle('layoutwave','Separate','Overlay',state.overlay)+
+      (frames?toggle('rawhistory','Drift corrected','Raw',state.raw):'')+
+      '<span id="shownWaves" class="fine grow">'+visibleCount()+'</span>'+
+      (havePair?'<button class="tiny" id="pairOnly">A + B only</button>':'')+
+      '<button class="tiny" id="allDates">All dates</button></div><div class="waveContent"></div></div>';
+    for(const btn of host.querySelectorAll('[data-layoutwave]'))btn.onclick=()=>{
+      state.overlay=!!+btn.dataset.layoutwave;again();
+    };
+    for(const btn of host.querySelectorAll('[data-rawhistory]'))btn.onclick=()=>{
+      state.raw=!!+btn.dataset.rawhistory;state.site=null;again();
+    };
+    $('allDates').onclick=()=>{hidden.clear();again()};
+    if(havePair)$('pairOnly').onclick=()=>{
+      hidden.clear();rows.forEach((u,i)=>{if(u.id!==a&&u.id!==b)hidden.add(i)});again();
+    };
+    const body=host.querySelector('.waveContent');
+    if(!state.overlay){
+      body.innerHTML='<p class="fine">'+(sites.some(s=>s.length)?frame:'Peak channels')+
+        ' · Shared scale ±'+num(scale,1)+' '+units+' · Choose a recording to inspect it.</p><div class="historyMaps">'+
+        rows.map((u,i)=>{
+          if(hidden.has(i))return '';
+          const w=series[i].wave;
+          const peak=w.map((v,j)=>210*j/Math.max(1,w.length-1)+','+(60-v*58/scale)).join(' ');
+          const image=sites[i].length?historyMap(sites[i],scale,palette[i]):w.length?
+            '<svg viewBox="0 0 210 120"><polyline points="'+peak+'" fill="none" stroke="'+palette[i]+'"/></svg>':'No waveform';
+          return '<button class="historyItem" data-pick="'+i+'" title="'+esc(u.name)+'"><b>'+member(u,i)+'</b><br>'+
+            label(u)+' · '+taskText(u.date)+'<div class="fine">'+(sites[i].length?qty(sites[i].length,'site'):'Peak only')+
+            '</div>'+image+'</button>';
+        }).join('')+'</div>';
+      return;
+    }
+
+    // Only combine traces in a compatible frame at exactly matching X and Y.
+    const siteLengths=new Set(sites.flatMap(s=>s.map(r=>r[2].length)));
+    const validFrame=commonFrame&&sameShank&&siteLengths.size===1;
+    const map=validFrame?contacts(sites):[];
+    const hasMap=map.some(r=>r.lines.filter(Boolean).length>1);
+    const tall=unique(map.map(r=>r.y)).length>15;
+    const fallback=!siteLengths.size?'Only peak traces are available.':
+      !validFrame?'Site coordinates or sample grids are incompatible.':'No sites overlap across dates.';
+    const peakWaves=series.map(t=>t.wave);
+    const sameSamples=new Set(peakWaves.filter(w=>w.length).map(w=>w.length)).size<=1;
+    if(!hasMap)state.site=null;
+    else if(!sameSamples&&state.site==null)state.site=0;
+    body.innerHTML='<p class="fine">Hover over a date or enlarged trace to highlight it. Click to pin it in orange. Uncheck a date to hide it. '+
+      'Traces use original sample times. No averaging or changes to the chain.</p>'+
+      '<div class="waveOverlay'+(hasMap?'':' peakOnly')+'">'+
+      '<div class="waveDatesList"><div class="line"><b>Recordings</b><span class="fine">Median P</span></div>'+
+      '<div class="waveKeys">'+rows.map((u,i)=>
+        '<div class="waveDate" data-date-index="'+i+'"><input type="checkbox" aria-label="Show '+esc(u.name)+'"'+
+        (hidden.has(i)?'':' checked')+'><button title="'+esc(u.name)+'" aria-pressed="false">'+
+        '<span>'+member(u,i)+'</span><span class="fine">'+esc(percent(chain.check.rows[i].median))+'</span></button></div>').join('')+
+      '</div></div>'+
+      (hasMap?'<div class="waveSites"><h3>'+frame+'</h3><div class="waveGrid'+(tall?' tall':'')+'">'+
+        footprint(map,map,scale,0,true,palette)+'</div><div class="fine">±'+num(scale,1)+' '+units+' · Select a site to enlarge.</div></div>':'')+
+      '<div class="waveZoom">'+(hasMap?'':'<p class="fine">'+fallback+'</p>')+
+      '<div class="line wrap"><h3 id="zoomTitle"></h3>'+(hasMap&&sameSamples?'<button id="peakReset" class="tiny">Peak channels</button>':'')+
+      '</div><div id="zoomPlot"></div><div id="zoomCount" class="fine"></div><div class="waveReadout"></div></div></div>';
+    const list=body.querySelector('.waveKeys'),dates=[...list.children],points=body.querySelectorAll('[data-site]');
+    const readout=body.querySelector('.waveReadout');
+    if(state.pin==null)state.pin=rows.findIndex(u=>u.id===b);
+    if(!rows[state.pin]||hidden.has(state.pin))state.pin=rows.findIndex((_,i)=>!hidden.has(i));
+    let traces,lines;
+    function highlight(i){
+      if(hidden.has(i)||!rows[i])i=rows.findIndex((_,k)=>!hidden.has(k));
+      for(const line of lines){
+        const k=+line.dataset.trace;
+        line.classList.toggle('hotTrace',i===k);
+        line.style.display=hidden.has(k)?'none':'';
+        if(i===k&&line.nextElementSibling)line.parentNode.append(line);
+      }
+      dates.forEach((el,k)=>{
+        el.classList.toggle('hotDate',i===k);
+        el.querySelector('button').setAttribute('aria-pressed',String(k===state.pin));
+        el.querySelector('button').disabled=hidden.has(k);
+        el.querySelector('input').disabled=!hidden.has(k)&&n-hidden.size===1;
+      });
+      const u=rows[i],v=traces[i];
+      const amplitude=v?.length?'Peak-to-peak '+num(Math.max(...v)-Math.min(...v),1)+' '+units:'No trace at this site';
+      readout.innerHTML='<b>'+member(u,i)+'</b><br>'+label(u)+' · '+taskText(u.date)+'<p>'+amplitude+'</p>'+
+        '<button class="tiny" data-pick="'+i+'">'+(state.pickLabel||'Inspect as B')+'</button>';
+      $('shownWaves').textContent=visibleCount();
+      const count=traces.filter((w,k)=>w?.length&&!hidden.has(k)).length;
+      $('zoomCount').textContent=qty(count,'trace')+' · '+units+' · sample index';
+    }
+    function zoom(site){
+      state.site=site;
+      const contact=map[site];
+      traces=contact?contact.lines:peakWaves;
+      $('zoomTitle').textContent=contact?'X '+contact.x+' · Y '+contact.y+' µm':'Peak channels';
+      if($('peakReset'))$('peakReset').hidden=!contact;
+      points.forEach((node,i)=>node.classList.toggle('enlarged',site===i));
+      const indices=traces.flatMap((w,i)=>w?.length?[i]:[]);
+      const area=$('zoomPlot');
+      area.innerHTML=!contact&&!sameSamples?'<p>Different sample counts. Choose Separate to inspect each waveform.</p>':
+        plot(indices.map(i=>waveLine(traces[i],palette[i],0)));
+      area.querySelectorAll('polyline').forEach((el,k)=>el.dataset.trace=indices[k]);
+      lines=body.querySelectorAll('polyline[data-trace]');
+      highlight(state.pin);
+    }
+    dates.forEach((el,i)=>{
+      const button=el.querySelector('button');
+      el.onpointerenter=button.onfocus=()=>{if(!hidden.has(i))highlight(i)};
+      button.onclick=()=>{state.pin=i;highlight(i)};
+      el.querySelector('input').onchange=e=>{
+        if(e.target.checked)hidden.delete(i);else hidden.add(i);
+        if(hidden.has(state.pin))state.pin=rows.findIndex((_,k)=>!hidden.has(k));
+        highlight(state.pin);
+      };
+    });
+    list.onpointerleave=()=>highlight(state.pin);
+    list.onfocusout=e=>{if(!list.contains(e.relatedTarget))highlight(state.pin)};
+    points.forEach((node,i)=>{
+      node.onclick=()=>zoom(i);
+      node.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();zoom(i)}};
+    });
+    if($('peakReset'))$('peakReset').onclick=()=>zoom(null);
+    // In the enlarged plot, the stroke under the pointer identifies its own date.
+    const graph=$('zoomPlot');
+    function reveal(i){
+      const row=dates[i], box=list.getBoundingClientRect(), r=row.getBoundingClientRect();
+      if(r.top<box.top||r.bottom>box.bottom)list.scrollTop+=r.top-box.top-box.height/2+r.height/2;
+    }
+    graph.onpointerover=graph.onclick=e=>{
+      const line=e.target.closest('polyline[data-trace]');
+      if(!line)return;
+      const i=+line.dataset.trace;
+      if(e.type==='click')state.pin=i;
+      highlight(i);
+      reveal(i);
+    };
+    graph.onpointerleave=()=>{highlight(state.pin);reveal(state.pin)};
+    zoom(state.site);
+    reveal(state.pin);
+    if(hasMap&&state.site==null){
+      const grid=body.querySelector('.waveGrid');
+      const energy=r=>size(r.lines[state.pin]||[]);
+      const best=map.reduce((best,r,i)=>energy(r)>energy(map[best])?i:best,0);
+      const node=points[best].getBoundingClientRect(), box=grid.getBoundingClientRect();
+      if(node.top<box.top||node.bottom>box.bottom)grid.scrollTop+=node.top-box.top-box.height/2+node.height/2;
+    }
+  }
+  return {positions,waveforms,historyWaves};
 })();

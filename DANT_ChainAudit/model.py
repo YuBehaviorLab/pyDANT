@@ -4,6 +4,7 @@ from collections import defaultdict
 import numpy as np
 from scipy.spatial import cKDTree
 import rat_bayes as nb
+from psth_guard import guard, matched_psth
 
 FOLDS = 5
 WEAK = 0.20
@@ -97,12 +98,14 @@ class Model:
             sl = slice(start, start + 512)
             # Canonical order keeps the fixed central window identical in either direction.
             a, b = np.minimum(i[sl], j[sl]), np.maximum(i[sl], j[sl])
-            if self.b.patches is not None:
+            if getattr(self.b, "windows", None) is not None:
+                corr = self.b.windows.correlations(a, b)
+            elif self.b.patches is not None:
                 corr = shared_correlations(a, b, self.b.patches)
             else:
                 x = self.shift[LAG][a]
                 corr = np.column_stack([np.einsum("ij,ij->i", x, y[b]) for y in self.shift])
-            best = PREFERENCE[corr[:, PREFERENCE].argmax(axis=1)]
+            best = PREFERENCE[np.nan_to_num(corr[:, PREFERENCE], nan=-np.inf).argmax(axis=1)]
             wave = corr[np.arange(len(best)), best]
             alignment[sl, 0] = np.clip(corr[:, LAG], -1, 1)
             alignment[sl, 1] = SHIFTS[best]
@@ -135,6 +138,13 @@ class Model:
                 invalid.add(t)
         clean = ~np.isin(self.b.tracks, list(invalid))
         valid &= clean[i] & clean[j]
+        baseline = valid.copy()
+        self.training = None
+        if getattr(self.b, "windows", None) is not None:
+            progress("Screening within-chain training examples by matched PSTH")
+            positive = valid & y
+            psth = matched_psth(self.b.ref, self.b.names, i[positive], j[positive])
+            valid, self.training = guard(valid, y, psth)
         self.totals = [int((valid & y).sum()), int((valid & ~y).sum())]
         # Prior denominator counts nearby cross-session opportunities, including links.
         # Fold-by-fold tree counts avoid allocating all possible unit pairs.
@@ -151,18 +161,25 @@ class Model:
         for a in range(FOLDS):
             for c in range(a, FOLDS):
                 keep = ~np.isin(self.fold, [a, c])
-                use = valid & keep[i] & keep[j]
+                base = baseline & keep[i] & keep[j]
+                use = valid & base
                 total = geo[
                     np.ix_(
                         [k for k in range(FOLDS) if k not in (a, c)],
                         [k for k in range(FOLDS) if k not in (a, c)],
                     )
                 ].sum()
-                background = int(total - use.sum())
+                background = int(total - base.sum())
                 if not use.any():
                     continue
                 try:
-                    self.models[a, c] = nb.fit(f[use], y[use], background)
+                    fit = nb.fit(f[use], y[use], background)
+                    if self.training is not None:
+                        # Thinning trustworthy labels must not redefine match prevalence.
+                        n = int((base & y).sum())
+                        fit.update(prior=(n + .5) / (n + background + 1),
+                                   unfilteredChain=n, psthMin=self.training['threshold'])
+                    self.models[a, c] = fit
                 except ValueError:
                     continue
         self.record(i[y], j[y], f[y], alignment[y])
@@ -192,7 +209,8 @@ class Model:
             elif d >= RADIUS:
                 reason = "Outside model radius"
             elif wf is None:
-                reason = "Waveform coverage insufficient"
+                reason = ("Incomplete recording coverage on one or both windows"
+                          if getattr(self.b, "windows", None) is not None else "Waveform coverage insufficient")
             elif acg is None:
                 reason = "ACG unavailable"
             elif not np.isfinite(score):

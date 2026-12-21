@@ -17,9 +17,15 @@ from probe import project_cache
 
 HERE = Path(__file__).resolve().parent
 STATIC = {
+    "/window_panel.js": ("window_panel.js","text/javascript"),
+    "/window_panel.css": ("window_panel.css","text/css"),
     "/": ("index.html", "text/html"),
+    "/three-sessions": ("three_sessions.html", "text/html"),
+    "/three_sessions.js": ("three_sessions.js", "text/javascript"),
+    "/three_sessions.css": ("three_sessions.css", "text/css"),
     "/app.js": ("app.js", "text/javascript"),
     "/probe.js": ("probe.js", "text/javascript"),
+    "/responses.js": ("responses.js", "text/javascript"),
     "/style.css": ("style.css", "text/css"),
 }
 
@@ -39,6 +45,13 @@ class Workbench:
                 self.configure(cfg)
             except Exception as e:
                 self.error = str(e)
+
+    def automatic_reference(self, title, cfg):
+        if not cfg["reference"] and title.endswith(" · M2"):
+            folder = project_cache(cfg["units"]) / title.split(" · ")[0]
+            if (folder / "windows_v1/metadata.json").is_file():
+                return str(folder)
+        return ""
 
     def configure(self, cfg):
         required(not self.job.get("running"), "Wait until preparation finishes")
@@ -64,6 +77,8 @@ class Workbench:
             groups.append(
                 dict(
                     title=title,
+                    expanded=bool(self.automatic_reference(title,cfg)) or
+                             (templates and (ref/"windows_v1/metadata.json").is_file()),
                     sessions=len(days),
                     units=len(df),
                     tracks=len(size),
@@ -122,7 +137,9 @@ class Workbench:
                 if self.active:
                     self.active.b.trace.cache_clear()
                 self.active = None
-                bank = Audit(self.cfg, title, df, self.out, progress)
+                ref = self.automatic_reference(title, self.cfg)
+                cfg = dict(self.cfg,reference=ref) if ref else self.cfg
+                bank = Audit(cfg, title, df, self.out, progress)
                 with self.lock:
                     self.active = bank
                     self.job.update(running=False, status="Ready")
@@ -154,6 +171,10 @@ class Workbench:
                 return a.locate(q["text"])
             if path == "chain":
                 return a.detail(q["track"], int(q["window"]))
+            if path == "sites":
+                required(a.b.windows is not None, "Full-shank cache missing")
+                return a.b.windows.describe(int(q["i"]),int(q["j"]),q.get("mode","38"),
+                                            q.get("raw") is True,q.get("full") is True)
             if path == "compare":
                 return a.compare(int(q["i"]), int(q["j"]))
             if path == "trace":
@@ -195,6 +216,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         key = urlsplit(self.path).path
+        if key == "/" and getattr(self.server, "three_only", False):
+            key = "/three-sessions"
         if not self.permitted() or key not in STATIC:
             return self.reply(404, {"error": "Not found"})
         filename, kind = STATIC[key]
@@ -211,7 +234,17 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", "0"))
             required(0 < size < 32768, "Invalid request length")
             req = json.loads(self.rfile.read(size))
-            data = self.server.work.call(self.path[5:], req)
+            route = self.path[5:]
+            if route.startswith("three-"):
+                data = self.server.review.call(route, req)
+            else:
+                required(not self.server.three_only, "Only the Step 12a screen is available here")
+                data = self.server.work.call(route, req)
+                if route in ("list", "configure"):
+                    data["threeSessions"] = (
+                        self.server.review.available()
+                        and Path(data["cfg"]["units"]).resolve() == self.server.review.units
+                    )
             self.reply(200, data)
         except (
             OSError,
@@ -242,12 +275,23 @@ def main():
     p.add_argument("--reference", default="", help="Optional common-frame templates and coordinates")
     p.add_argument("--out", type=Path, default=HERE / "runs")
     p.add_argument("--port", type=int, default=8770)
+    p.add_argument("--three-sessions", action="store_true", help="Serve only the selected Step 12a triples")
     p.add_argument("--no-browser", action="store_true")
     args = p.parse_args()
     cfg = choose_config(args.units, args.source, args.r_dir, args.sdf_dir, args.reference)
-    app = Workbench(cfg, args.out.expanduser().resolve())
+    from three_sessions import ThreeSessions
+    out = args.out.expanduser().resolve()
+    # Only the startup Units path can determine the Step 12a folder. Browser
+    # configuration requests must never redirect writes to another project.
+    units = cfg["units"] or (HERE / "data" / "Ephys" / "Units.csv")
+    review = ThreeSessions(units, out)
+    if args.three_sessions and not review.available():
+        p.error("Missing Step 12a inputs. Run Step12a_AcrossDayStability.py --mode screen first.")
+    app = None if args.three_sessions else Workbench(cfg, out)
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as http:
         http.work = app
+        http.three_only = args.three_sessions
+        http.review = review
         url = f"http://127.0.0.1:{http.server_port}/"
         print(url, flush=True)
         if not args.no_browser:

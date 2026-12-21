@@ -3,8 +3,6 @@ set -e
 cd "${0:A:h}"
 if [[ -x ".venv/bin/python" ]]; then
   py="$PWD/.venv/bin/python"
-elif [[ -x /opt/anaconda3/envs/m2fig/bin/python ]]; then
-  py=/opt/anaconda3/envs/m2fig/bin/python
 else
   py=python3
 fi

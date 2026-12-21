@@ -12,6 +12,11 @@
 
 **pyDANT** is a Python toolbox that combines iterative motion correction and density-based clustering to robustly track single neurons across days of high-density recordings.
 
+### Lab tools
+
+- [DANT Chain Audit](DANT_ChainAudit/README.md) reviews tracking assignments across days, including weak links, gaps and potential extensions. Open the pairwise score map or compare waveforms and responses for an entire chain.
+- [DANT App](https://github.com/YuBehaviorLab/DANT_App) runs pyDANT in a local browser and saves a replay notebook for each run.
+
 ---
 
 ### 📄 Published article
