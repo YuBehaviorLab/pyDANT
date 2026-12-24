@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DANT · Run pyDANT</title>
+<link rel="stylesheet" href="/style.css"><link rel="icon" href="data:,">
+<script src="/ui.js" defer></script>
+</head>
+<body>
+<header><div><svg width="46" height="35" viewBox="0 0 46 35" aria-hidden="true">
+<g fill="none" stroke="currentColor" stroke-width="2.75"><path d="M6 14L23 6L40 11M6 26L23 20L40 28"/>
+<g fill="white"><circle cx="6" cy="14" r="4"/><circle cx="23" cy="6" r="4"/><circle cx="40" cy="11" r="4"/>
+<circle cx="6" cy="26" r="4"/><circle cx="23" cy="20" r="4"/><circle cx="40" cy="28" r="4"/></g></g></svg>
+<strong>DANT App</strong><span class="muted">Longitudinal tracking</span><span id="local">Local · pyDANT</span></div></header>
+<main>
+<h1>Track neurons across sessions</h1>
+<p>Select one rat and one probe. Each run creates a separate folder with MATLAB data, unit assignments and the code to reproduce them.</p>
+<div id="error" role="alert" hidden></div>
+<div class="workspace">
+<form id="setup">
+<section>
+<h2><b>1</b> Recording sessions</h2>
+<label for="folder">RTarray folder</label>
+<div class="field"><input id="folder" placeholder="Folder containing RTarray_&lt;rat&gt;_YYYYMMDD.mat" required>
+<button type="button" data-pick="folder">Browse…</button><button type="button" id="scan">Scan</button></div>
+<div id="selection" hidden>
+<div class="pair"><label>Rat<select id="rat"></select></label>
+<label>Region <span>optional label</span><input id="region" placeholder="e.g. M2"></label></div>
+<div class="line"><strong id="total">Choose sessions</strong><button type="button" class="link" id="toggleAll">Clear all</button></div>
+<div class="scroll"><table><thead><tr><th>Date</th><th>Quality 1</th><th>Sites</th><th>Correct trials</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="note" id="coverage"></p>
+</div>
+</section>
+<section>
+<h2><b>2</b> Tracking settings</h2>
+<label for="qc">Pre-DANT waveform check</label>
+<select id="qc"><option value="repair">Check and repair supported gaps with kriging</option><option value="check">Check only · track original waveforms</option></select>
+<p class="note">Only interior sites with strong measured neighbors qualify. Keep edge contacts unchanged. Every estimate is logged.</p>
+<label for="mode">Behavioral events</label>
+<select id="mode"><option value="raw">Read from r.Behavior</option><option value="csv">Use a Behavior.csv file</option><option value="off">Skip behavioral events</option></select>
+<div id="csv" class="field" hidden><input id="behavior" aria-label="Behavior file" placeholder="Behavior.csv"><button type="button" data-pick="behavior">Browse…</button></div>
+<p class="note" id="explain"></p>
+<div class="trio">
+<label>Shank<select id="shank"><option value="">All</option></select></label>
+<label>Min Y (µm)<input type="number" id="low" step="any" placeholder="No limit"></label>
+<label>Max Y (µm)<input type="number" id="high" step="any" placeholder="No limit"></label>
+</div>
+<p class="note">Limits apply to shared recording sites and the original peak site. Check the physical Y coordinates for this implant.</p>
+<label class="check"><input id="ci" type="checkbox"> Compute motion confidence intervals</label>
+<label for="reference">Compare with existing Units.csv <span>optional</span></label>
+<div class="field"><input id="reference" placeholder="Reference only, never used for tracking"><button type="button" data-pick="reference">Browse…</button></div>
+</section>
+<section>
+<h2><b>3</b> Save a new run</h2>
+<label for="output">Destination folder</label>
+<div class="field"><input id="output" placeholder="Default runs folder"><button type="button" data-pick="output">Browse…</button></div>
+<p class="note">Large datasets can require several GB of RAM and disk space. Start with a few sessions to verify your setup.</p>
+<div class="line"><span class="muted" id="chosen">Scan a folder to begin</span><button id="go" type="submit" disabled>Run pyDANT</button></div>
+</section>
+</form>
+<aside>
+<section class="summary">
+<h2 id="last">Run status</h2>
+<div aria-live="polite"><div id="state">Ready</div><h3 id="msg">Waiting for sessions</h3></div>
+<div id="metrics"></div><p id="checks" hidden></p>
+<button type="button" id="viewer" hidden>Review waveforms</button><p id="compare" hidden></p>
+<div id="saved" hidden><h4>Saved in</h4><code id="path"></code>
+<div class="field"><button type="button" id="reveal">Open folder</button><button type="button" id="copy">Copy path</button></div>
+<details><summary>Run log</summary><pre id="log"></pre></details></div>
+</section>
+<section class="outputs">
+<h2>What gets saved</h2>
+<dl><dt>WaveformQC/</dt><dd>Waveform browser, channel records, estimates and figures</dd>
+<dt>spikeInfo.mat</dt><dd>MATLAB v7.3 structure for each recording</dd>
+<dt>Units.csv · Unit.csv</dt><dd>Identical tables with stable unit names and run-specific cluster IDs</dd>
+<dt>run.ipynb · run.py</dt><dd>Replay in VS Code or Terminal with the saved engine, settings and inputs</dd>
+<dt>DANT_Output/</dt><dd>Native assignments, motion estimates and diagnostic plots</dd></dl>
+<details><summary>Engine location</summary><code id="engine"></code></details>
+</section>
+</aside>
+</div></main></body></html>

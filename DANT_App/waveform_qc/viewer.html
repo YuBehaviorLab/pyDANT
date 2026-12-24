@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Waveform touchup · Probe review</title>
+<style>
+:root{--ink:#182f41;--teal:#006f64;--pale:#e5f4f0;--blue:#205e99;--orange:#b34c18;--dim:#51697a;--rule:#d7e2e7;--soft:#f4f8fa;--white:#fff}
+*{box-sizing:border-box}
+body{color:var(--ink);background:var(--white);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0;font-variant-numeric:tabular-nums}
+button,input,select,a{font:inherit;color:var(--ink)}
+button,input,select,.button{border:1px solid #bbced7;background:white;border-radius:7px;padding:7px 11px;min-height:34px;line-height:1.25}
+button,select,.button{cursor:pointer}
+button,.button{font-weight:600;white-space:nowrap}
+button:hover,.button:hover{background:var(--soft);border-color:#829fac}
+button:disabled{opacity:.43;cursor:default}
+:focus-visible{outline:3px solid #418fc6;outline-offset:2px}
+.button{text-decoration:none;display:inline-flex;align-items:center}
+h1,h2,h3,p{margin:0}h1{font-size:20px;letter-spacing:-.45px}h2{font-size:18px}h3{font-size:15px}
+header,.row,.between,.seg,.legend,.tag,.tools{display:flex;align-items:center;gap:10px}
+header{height:66px;padding:0 22px;gap:18px;border-bottom:1px solid var(--rule)}
+.mark{display:flex;align-items:center;gap:10px;white-space:nowrap}
+header .nav{margin-left:auto}
+.tools{gap:6px}.tools b{min-width:88px;text-align:center}
+.muted,small{color:var(--dim)}small{font-size:12px}
+.between{justify-content:space-between}
+.seg{gap:0;background:#eaf0f3;border-radius:7px;padding:3px;width:max-content}
+.seg button{min-height:28px;font-size:13px;border:0;background:transparent;border-radius:5px;color:var(--dim);padding:5px 11px}
+.seg button[aria-pressed="true"]{background:white;color:var(--teal);box-shadow:0 1px 4px #17384e22}
+#next{background:var(--teal);color:white;border-color:var(--teal)}
+.app{height:calc(100dvh - 66px);display:grid;grid-template-columns:240px minmax(460px,1fr) 354px}
+aside,main{min-height:0;min-width:0}
+#rail,main{display:flex;flex-direction:column}
+#rail{border-right:1px solid var(--rule);background:#fafcfd}
+.filters{padding:16px 14px 10px;display:grid;gap:9px;border-bottom:1px solid var(--rule)}
+.filters input,.filters select{width:100%;min-width:0}
+#clear{border:0;color:var(--teal);background:none;min-height:20px;padding:0 3px;font-size:12px}
+#list,#detail,#surface{overflow:auto;scrollbar-gutter:stable}
+#list{flex:1;position:relative}
+.item{background:transparent;text-align:left;border:0;border-bottom:1px solid var(--rule);border-radius:0;display:block;width:100%;padding:12px 12px 12px 15px;font-weight:500}
+.item[aria-current="true"]{background:var(--pale);box-shadow:inset 4px 0 var(--teal)}
+.item small{display:block;margin-top:5px;font-size:12px}
+.item span{display:flex;justify-content:space-between;gap:6px}
+.item b{font-size:13px}
+.item em{color:var(--teal);font-style:normal;font-weight:650;font-size:12px}
+#meta{padding:16px 19px 12px;border-bottom:1px solid var(--rule)}
+#meta h2{overflow-wrap:anywhere;line-height:1.25}
+#sub{font-size:13px;margin-top:3px}
+.legend{gap:16px;font-size:12px;color:var(--dim);flex-wrap:wrap;padding:10px 19px 0}
+.legend span{display:flex;align-items:center;gap:5px}
+.legend i{width:19px;height:0;border-top:2px solid currentColor}
+.legend .orange i{border-top-style:dashed}
+.orange{color:var(--orange)}.blue{color:var(--blue)}.teal{color:var(--teal)}
+#surface{flex:1;min-height:200px;padding:4px 10px 4px 13px;position:relative}
+#map{display:block;margin:auto}
+svg text{font-family:inherit;font-variant-numeric:tabular-nums}
+.node{cursor:pointer;outline:none}.node:hover rect,.node:focus-visible rect,.node.hover rect{stroke:var(--blue);stroke-width:2}
+#foot{border-top:1px solid var(--rule);padding:10px 16px;color:var(--dim);font-size:12px}
+#foot input{min-height:0;accent-color:var(--teal);vertical-align:middle}
+#foot label{white-space:nowrap;cursor:pointer}
+#detail{border-left:1px solid var(--rule);padding:16px 16px 32px;background:var(--soft)}
+#tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+#tabs button{font-size:13px;min-height:32px;padding:6px 10px}
+#tabs button[aria-pressed=true]{background:var(--teal);color:white;border-color:var(--teal)}
+#plot{padding:10px;background:white;border:1px solid var(--rule);border-radius:9px}
+#plot svg{display:block;width:100%}
+#readout{font-size:12px;padding:4px 2px 0;font-weight:600}
+.explain{margin:15px 0}
+#why{font-size:13px;line-height:1.52;margin-top:7px}
+#why p{margin-top:8px}
+table{width:100%;border-collapse:collapse;color:var(--ink);font-size:12px;margin:6px 0}
+th{color:var(--dim);font-size:11.5px}th,td{padding:5px 4px;text-align:right;border-bottom:1px solid var(--rule)}
+th:first-child,td:first-child{text-align:left}
+td button{border:0;background:none;font-weight:650;color:var(--blue);padding:1px;min-height:18px}
+tr.selected,tr[data-id]:hover{background:#e0eef7}
+details{font-size:12px;color:var(--dim);line-height:1.6;margin-top:13px}summary{cursor:pointer;color:var(--teal);font-weight:600}details p{margin-top:8px}
+#empty{padding:44px;color:var(--dim);font-size:16px}
+[hidden]{display:none!important}
+@media(min-width:1550px){.app{grid-template-columns:268px 1fr 392px}}
+@media(max-width:1170px){.app{grid-template-columns:212px minmax(400px,1fr) 308px}header{gap:10px;padding:0 12px}#meta>.between{align-items:flex-start;flex-wrap:wrap}.legend{gap:10px}.item{padding:10px}.item b{font-size:12px}#detail{padding:12px}#all{display:none}}
+@media(max-width:930px){.app{grid-template-columns:1fr;display:block;height:auto}#rail{display:block}.filters{grid-template-columns:1fr 1fr}#list{height:112px;display:flex}.item{width:200px;flex-shrink:0;border-right:1px solid var(--rule)}header{height:auto;padding:12px;position:sticky;top:0;z-index:4;background:white;flex-wrap:wrap}#detail{border-top:1px solid var(--rule)}#surface{height:70vh;flex:none}#meta{padding:12px}#plot{max-width:470px}.tools b{min-width:66px}.tools button{font-size:13px;padding:7px}header .nav{margin-left:0}#foot{flex-wrap:wrap}#sub{font-size:12px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="mark"><svg viewBox="0 0 42 34" width="39" height="34" aria-hidden="true"><path d="M1 17h9l5-10 5 24 5-28 5 14h10" stroke="#006f64" stroke-width="3.3" stroke-linejoin="round" fill="none"/></svg><h1>Waveform touchup</h1></div>
+  <span id="all" class="muted"></span>
+  <div class="tools nav"><button id="prev" title="Previous unit (←)">← Previous</button><b id="position" aria-live="polite"></b><button id="next" title="Next unit (→)">Next →</button></div>
+  <a id="png" class="button" target="_blank" rel="noopener">Unit PNG ↗</a>
+</header>
+<div class="app">
+  <aside id="rail">
+    <div class="filters">
+      <input id="query" type="search" placeholder="Unit, date, channel or row" aria-label="Search by unit, date, channel or input row">
+      <select id="channel" aria-label="Target channel"><option value="">All target channels</option></select>
+      <select id="count" aria-label="Number of repairs"><option value="0">All units</option><option value="1">One target</option><option value="2">Multiple targets</option></select>
+      <div class="between"><small id="matched"></small><button id="clear">Reset</button></div>
+    </div>
+    <div id="list" aria-label="Units"></div>
+  </aside>
+  <main>
+    <div id="empty" hidden>No units match these filters.</div>
+    <section id="meta">
+      <div class="between">
+        <div><h2 id="name"></h2><div id="sub" class="muted"></div></div>
+        <div class="seg" aria-label="Trace view">
+          <button title="Change the probe map. The enlarged trace stays overlaid." data-mode="original">Original</button><button data-mode="overlay" aria-pressed="true">Overlay</button><button data-mode="estimate">Kriged</button>
+        </div>
+      </div>
+    </section>
+    <div class="legend" id="legend">
+      <span style="color:#354e61"><i></i>Measured</span>
+      <span class="blue"><i></i>Donor</span>
+      <span class="orange"><i></i>Original target</span>
+      <span class="teal"><i></i>Kriged</span>
+    </div>
+    <div id="surface">
+      <svg id="map" role="group" aria-label="Waveforms at original contact positions"></svg>
+    </div>
+    <div id="foot" class="between"><span id="scale"></span><label><input type="checkbox" id="aspect"> Equal x and y spacing</label></div>
+  </main>
+  <aside id="detail">
+    <div class="between"><h2 id="heading">Repair details</h2><small id="shank"></small></div>
+    <div id="tabs"></div>
+    <div id="plot"></div>
+    <div class="explain"><h3>Why this site?</h3><div id="why"></div></div>
+    <div class="between"><h3 id="donorTitle"></h3><small>Click to compare</small></div>
+    <table>
+      <thead><tr><th>Contact</th><th>x</th><th>y (µm)</th><th>Peak–peak</th><th>Weight</th></tr></thead>
+      <tbody id="donors"></tbody>
+    </table>
+    <details><summary>How kriging works</summary>
+      <p>Only measured waveforms from this unit and shank can contribute. Each eligible target lies one native pitch between strong, similar contacts in its own column. At least one more contact must agree nearby. Edge sites and unsupported gaps remain unchanged.</p>
+      <p>The Laplacian kernel uses scales of 20 µm along x and 30 µm along y. The ridge is 0.01 and the shift is zero. Signed weights act on the original signals at every time sample. A small negative weight can compensate for correlated inputs.</p>
+      <p>The map uses the same signal scale for every contact. Check equal spacing for an undistorted physical aspect ratio. Larger y values lie farther from the tip. Amplitudes use the input file’s units. Interpolated amplitude can be biased. The trace is an estimate.</p>
+    </details>
+  </aside>
+</div>
+<script>
+"use strict";
+const units=/*UNIT_DATA*/[];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+const ink='#364f62',teal='#006f64',blue='#205e99',orange='#b34c18',muted='#51697a';
+const fixes=u=>u.cells.filter(c=>c.fix);
+const ch=c=>c.ch===''?'Site '+c.id:'Ch'+c.ch;
+const date=u=>String(u.date).replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3')||('Session '+u.session);
+const fmt=x=>Number(x).toFixed(1);
+const valid=a=>a.filter(Number.isFinite);
+const ptp=c=>valid(c.wave).length?fmt(Math.max(...valid(c.wave))-Math.min(...valid(c.wave))):'—';
+const compact=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
+const hashes=new URLSearchParams(location.hash.slice(1));
+let filtered=units,idx=-1,unit,target,compare,mode='overlay',last,range;
+const cell=id=>unit.cells.find(c=>c.id===id);
+const set=(id,text)=>$(id).textContent=text;
+const shortUnit=u=>u.unit.match(/Ch\d+_Unit\d+$/)?.[0].replace('_Unit',' U') || 'Row '+u.row;
+const label=(x,y,text,size=12,color=muted,align='middle',weight=500)=>'<text x="'+x+'" y="'+y+'" font-size="'+size+'" text-anchor="'+align+'" fill="'+color+'" font-weight="'+weight+'">'+esc(text)+'</text>';
+function line(w,x,y,width,height,bounds,color,lw,dash=false){
+  let d='',fresh=true;
+  const [lo,hi]=bounds;
+  w.forEach((v,k)=>{
+    if(v===null){fresh=true;return;}
+    d+=(fresh?'M':'L')+(x+width*k/(w.length-1)).toFixed(2)+' '+(y+height*(hi-v)/(hi-lo)).toFixed(2);
+    fresh=false;
+  });
+  return '<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="'+lw+'" stroke-linejoin="round" '+(dash?'stroke-dasharray="5 3"':'')+'/>';
+}
+function extent(cells){
+  let lo=0,hi=0;
+  for(const c of cells){
+    const a=valid([...c.wave,...(c.fix?.new||[])]);
+    lo=Math.min(lo,...a);hi=Math.max(hi,...a);
+  }
+  return [lo,hi>lo?hi:lo+1];
+}
+function filter(keepRow,site){
+  const q=compact($('query').value),channel=$('channel').value,n=+$('count').value;
+  filtered=units.filter(u=>{
+    const edits=fixes(u);
+    return (!q||[u.unit,date(u),'row'+u.row,...edits.map(ch)].some(x=>compact(String(x)).includes(q))) &&
+      (!channel||edits.some(c=>ch(c)===channel)) && (n===0||Math.min(2,edits.length)===n);
+  });
+  $('list').innerHTML=filtered.map((u,i)=>'<button class="item" data-idx="'+i+'"><span><b>'+esc(date(u))+'</b><em>'+esc(shortUnit(u))+'</em></span><small>Row '+u.row+' &nbsp;·&nbsp; '+fixes(u).map(ch).join(', ')+'</small></button>').join('');
+  set('matched',filtered.length+' of '+units.length+' units');
+  const empty=!filtered.length;
+  for(const id of ['meta','legend','surface','foot','detail','png'])$(id).hidden=empty;
+  $('empty').hidden=!empty;
+  if(empty){
+    unit=null;idx=-1;set('position','0 of 0');$('prev').disabled=$('next').disabled=true;
+    if(!units.length)set('empty','No contacts qualified for kriging in this run.');
+    return;
+  }
+  choose(Math.max(0,filtered.findIndex(u=>u.row===keepRow)),site);
+}
+function choose(i,site){
+  if(i<0||i>=filtered.length)return;
+  idx=i;unit=filtered[idx];range=extent(unit.cells);
+  if(last)last.removeAttribute('aria-current');
+  last=$('list').children[i];last.setAttribute('aria-current','true');
+  last.scrollIntoView({block:'nearest',inline:'nearest'});
+  set('position',(i+1)+' of '+filtered.length);
+  $('prev').disabled=!i;$('next').disabled=i===filtered.length-1;
+  set('name',unit.unit);
+  set('sub','Input row '+unit.row+'   ·   Shank '+unit.shank+'   ·   '+unit.cells.length+' recorded contacts');
+  $('png').href=unit.png;
+  set('scale','Samples 0–'+(unit.cells[0].wave.length-1)+'   ·   Shared scale '+fmt(range[0])+' to '+fmt(range[1]));
+  set('heading',unit.action==='proposed'?'Proposed repair':'Repair details');
+  set('shank','Session '+unit.session);
+  $('surface').scrollTop=0;
+  const edits=fixes(unit).sort((a,b)=>b.fix.amp-a.fix.amp);
+  focusTarget(edits.find(c=>c.id===site)||edits.find(c=>ch(c)===$('channel').value)||edits[0]);
+}
+function focusTarget(c){
+  target=c;compare=null;
+  const hash='#row='+unit.row+'&site='+target.id;
+  try{history.replaceState(null,'',hash)}catch(e){location.hash=hash}
+  $('tabs').innerHTML=fixes(unit).map(t=>'<button data-site="'+t.id+'" aria-pressed="'+(t===target)+'">'+ch(t)+'</button>').join('');
+  const f=target.fix;
+  const evidence=f.evidence==='session_twin'?'The original signal closely matches '+(f.twin!==''?'Ch'+f.twin:'site '+f.twinSite)+' across '+f.n+' units in this session.':f.evidence==='flat'?'The original trace is flat.':'All original samples are missing.';
+  $('why').innerHTML='<p><b>'+ch(target)+'</b> lies between '+ch(cell(f.lo))+' and '+ch(cell(f.hi))+' in the same column. These two measured waveforms correlate at <b>r = '+f.corr.toFixed(3)+'</b>.</p><p>'+evidence+' '+(f.oldAmp!==''?'Its peak-to-peak amplitude is <b>'+(f.ratio*100).toFixed(1)+'%</b> of the estimate.':'')+'</p>';
+  set('donorTitle',f.donors.length+' measured donors');
+  $('donors').innerHTML=f.donors.map((id,i)=>[cell(id),f.weights[i]]).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).map(([z,w])=>'<tr data-id="'+z.id+'"><td><button title="Compare '+ch(z)+' with the target">'+ch(z)+'</button></td><td>'+z.x+'</td><td>'+z.y+'</td><td>'+ptp(z)+'</td><td title="'+w+'">'+(Math.abs(w)<.0001?w.toExponential(1):w.toFixed(4))+'</td></tr>').join('');
+  $('detail').scrollTop=0;
+  plot();map();centerTarget();
+}
+function centerTarget(){
+  if(!target)return;
+  const hit=$('map').querySelector('[data-id="'+target.id+'"]');
+  if(hit){
+    const panel=$('surface'),a=hit.getBoundingClientRect(),b=panel.getBoundingClientRect();
+    panel.scrollTop+=a.top-b.top+(a.height-b.height)/2;
+  }
+}
+function plot(){
+  if(!unit)return;
+  const f=target.fix;
+  const [lo,hi]=extent(compare?[target,compare]:[target]);
+
+  let svg='<svg viewBox="0 0 300 152" role="img" aria-label="Original and reconstructed traces at '+ch(target)+'">';
+  for(const v of [hi,0,lo].filter((v,i,a)=>a.indexOf(v)===i)){
+    const y=11+112*(hi-v)/(hi-lo);
+    svg+='<path d="M41 '+y+'H296" stroke="#d5e0e6"/>';
+    if(v!==0||Math.min(hi,-lo)>(hi-lo)*.12)svg+=label(35,y+4,fmt(v),11,muted,'end');
+  }
+  for(let j=0;j<=3;j++){
+    const k=Math.round(j*(target.wave.length-1)/3);
+    svg+=label(42+251*j/3,143,k,11,muted,j===3?'end':'middle');
+  }
+  if(compare)svg+=line(compare.wave,42,11,252,112,[lo,hi],blue,1.7);
+  svg+=line(f.new,42,11,252,112,[lo,hi],teal,2.4);
+  svg+=line(target.wave,42,11,252,112,[lo,hi],orange,2,true);
+  $('plot').innerHTML='<div class="between"><b>'+ch(target)+' · Site '+target.id+'</b><small>x '+target.x+' · y '+target.y+' µm</small></div>'+svg+'</svg><div class="between" id="readout"><span class="orange">Original '+(f.oldAmp!==''?fmt(f.oldAmp):'absent')+'</span><span class="teal">Kriged '+fmt(f.amp)+'</span></div><small>Peak-to-peak · input units</small>'+(compare?'<div class="between" style="margin-top:6px"><b class="blue">'+ch(compare)+' · '+ptp(compare)+'</b><button id="unpin" style="min-height:22px;padding:3px 7px;font-size:12px">Clear trace</button></div>':'');
+  for(const row of $('donors').rows)row.classList.toggle('selected',!!compare&&+row.dataset.id===compare.id);
+}
+function map(){
+  if(!unit||!$('surface').clientWidth)return;
+  const cells=unit.cells;
+  const sorted=k=>[...new Set(cells.map(c=>c[k]))].sort((a,b)=>a-b);
+  const xs=sorted('x'),ys=sorted('y');
+  const step=(a,fallback)=>a.length>1?Math.min(...a.slice(1).map((v,i)=>v-a[i])):fallback;
+  const dx=step(xs,32),dy=step(ys,15);
+  const nx=1+(xs.at(-1)-xs[0])/dx,ny=1+(ys.at(-1)-ys[0])/dy;
+  const surface=$('surface'),equal=$('aspect').checked;
+  const width=surface.clientWidth-25,height=surface.clientHeight-10;
+  let w=Math.max(146,Math.min(448,(width-65)/nx)),
+      h=Math.max(60,Math.min(160,(height-36)/ny));
+  if(equal){
+    const scale=Math.max(170/dx,78/dy,Math.min(w/dx,(height-36)/(ny*dy)));
+    w=dx*scale;h=dy*scale;
+  }
+  const sw=65+w*nx,sh=36+h*ny;
+  const svg=$('map');
+  svg.setAttribute('viewBox','0 0 '+sw+' '+sh);
+  svg.setAttribute('width',sw);svg.setAttribute('height',sh);
+  let html=label(56,23,'y (µm)',12,muted,'end',600);
+  const X=x=>63+(x-xs[0])*w/dx;
+  const Y=y=>33+(ys.at(-1)-y)*h/dy;
+  for(const x of xs)html+=label(X(x)+w/2,23,'x = '+x+' µm',13,ink,'middle',600);
+  for(const y of ys)html+=label(56,Y(y)+h/2+4,y,12,muted,'end',500);
+  for(const c of cells){
+    const x=X(c.x),y=Y(c.y);
+    const fix=c.fix,focus=c===target,donor=target.fix.donors.includes(c.id);
+    const color=fix?teal:donor?blue:ink;
+    const status=fix?(focus?'Target':'Kriged'):donor?'Donor':'';
+    const fill=fix?'#e8f6f1':donor?'#f1f6fb':'#fafcfd';
+    const name=ch(c)+' · Site '+c.id+' · ('+c.x+', '+c.y+') µm · '+ptp(c)+' peak-to-peak';
+    html+='<g class="node" role="button" tabindex="0" data-id="'+c.id+'" aria-label="'+name+'"><title>'+name+'</title><rect x="'+(x+3)+'" y="'+(y+2.5)+'" rx="6" width="'+(w-6)+'" height="'+(h-5)+'" fill="'+fill+'" stroke="'+(focus?teal:compare===c?blue:fix?'#9ccfc0':'#dce6ec')+'" stroke-width="'+(focus||compare===c?2:1)+'"/>';
+    html+=label(x+12,y+18,ch(c),12,color,'start',650);
+    if(status)html+=label(x+w-12,y+18,status,11,color,'end',600);
+    const region=[x+11,y+24,w-22,h-34,range];
+    const zero=y+24+(h-34)*range[1]/(range[1]-range[0]);
+    html+='<path d="M'+(x+10)+' '+zero+'h'+(w-20)+'" stroke="#c5d5de"/>';
+    if(fix&&mode!=='original')html+=line(fix.new,...region,teal,2.25);
+    if(!fix||mode!=='estimate')html+=line(c.wave,...region,fix?orange:color,fix?1.8:1.65,fix&&mode==='overlay');
+    if(fix&&mode==='original'&&fix.oldAmp==='')html+=label(x+w/2,y+h*.63,'Missing',12,orange);
+    html+='</g>';
+  }
+  svg.innerHTML=html;
+}
+function selectCell(c){
+  if(c.fix){focusTarget(c);return}
+  compare=compare===c?null:c;
+  plot();map();$('detail').scrollTop=0;
+}
+$('prev').onclick=()=>choose(idx-1);
+$('next').onclick=()=>choose(idx+1);
+$('list').onclick=e=>{const b=e.target.closest('.item');if(b)choose(+b.dataset.idx)};
+$('query').oninput=()=>filter();
+$('channel').onchange=()=>filter();
+$('count').onchange=()=>filter();
+$('clear').onclick=()=>{$('query').value='';$('channel').value='';$('count').value='0';filter(unit?.row,target?.id)};
+$('aspect').onchange=()=>{map();centerTarget()};
+$('tabs').onclick=e=>{if(e.target.dataset.site)focusTarget(cell(+e.target.dataset.site))};
+$('plot').onclick=e=>{if(e.target.id==='unpin')selectCell(compare)};
+for(const id of ['map','donors']){
+  $(id).onclick=e=>{const hit=e.target.closest('[data-id]');if(hit)selectCell(cell(+hit.dataset.id))};
+}
+$('map').onkeydown=e=>{
+  if(e.key==='Enter'||e.key===' '){
+    e.preventDefault();
+    const node=e.target.closest('[data-id]');if(node)selectCell(cell(+node.dataset.id));
+  }
+};
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{
+  mode=b.dataset.mode;
+  for(const btn of document.querySelectorAll('[data-mode]'))btn.setAttribute('aria-pressed',String(btn===b));
+  map();
+};
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.metaKey||e.ctrlKey||e.target.matches('input:not([type=checkbox]),select,textarea,[contenteditable=true]'))return;
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    e.preventDefault();choose(idx+(e.key==='ArrowRight'?1:-1));
+  }else if(e.key==='/'){e.preventDefault();$('query').focus()}
+});
+const allTargets=units.flatMap(fixes);
+set('all',units.length.toLocaleString()+' units   ·   '+allTargets.length.toLocaleString()+' targets   ·   '+(units[0]?.action==='proposed'?'Preview':'Kriging'));
+for(const v of [...new Set(allTargets.map(ch))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))){
+  $('channel').add(new Option(v+' ('+allTargets.filter(c=>ch(c)===v).length+')',v));
+}
+filter(+hashes.get('row'),+hashes.get('site'));
+new ResizeObserver(()=>{map();centerTarget()}).observe($('surface'));
+</script>
+</body>
+</html>

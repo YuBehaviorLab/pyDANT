@@ -14,9 +14,13 @@
 
 ### Lab tools
 
-- [DANT_Audit](DANT_Audit/README.md) checks for duplicate neurons across tracks in a selected pseudopopulation. Review suspected matches and export the retained units as a CSV.
-- [DANT Chain Audit](DANT_ChainAudit/README.md) reviews tracking assignments across days, including weak links, gaps and potential extensions. Open the pairwise score map or compare waveforms and responses for an entire chain.
-- [DANT App](https://github.com/YuBehaviorLab/DANT_App) runs pyDANT in a local browser and saves a replay notebook for each run.
+Clone this repository once to get the tracking engine and all three browser apps. Each app's guide covers its own setup and input files.
+
+| Tool | Use it to |
+| --- | --- |
+| [DANT_App](DANT_App/README.md) | Run pyDANT on RTarrays, inspect waveform repairs and save a replayable notebook, `spikeInfo.mat` and `Units.csv`. |
+| [DANT_ChainAudit](DANT_ChainAudit/README.md) | Check whether recordings in a track belong to the same neuron. Review weak links, missed sessions and possible extensions. |
+| [DANT_Audit](DANT_Audit/README.md) | Check a selected pseudopopulation for duplicates across tracks and export the retained units as a CSV. |
 
 ---
 
@@ -54,10 +58,10 @@ pip install pyDANT
 
 ### Install from Source
 
-If you prefer to install from source, clone the repository and install it manually:
+For the lab tools, clone the YuBehaviorLab fork. The last command installs the Python package. Follow the individual app guides above for the browser tools.
 
 ```bash
-git clone https://github.com/jiumao2/pyDANT.git
+git clone https://github.com/YuBehaviorLab/pyDANT.git
 cd pyDANT
 pip install -e .
 ```
