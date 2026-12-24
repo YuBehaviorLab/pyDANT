@@ -14,6 +14,7 @@
 
 ### Lab tools
 
+- [DANT_Audit](https://github.com/YuBehaviorLab/DANT_Audit) checks for duplicate neurons across tracks in a selected pseudopopulation and exports the retained units as a CSV. Access to the private lab repository is required.
 - [DANT Chain Audit](DANT_ChainAudit/README.md) reviews tracking assignments across days, including weak links, gaps and potential extensions. Open the pairwise score map or compare waveforms and responses for an entire chain.
 - [DANT App](https://github.com/YuBehaviorLab/DANT_App) runs pyDANT in a local browser and saves a replay notebook for each run.
 
