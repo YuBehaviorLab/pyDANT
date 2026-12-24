@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DANT audit · Start</title>
+<link rel="stylesheet" href="/screens.css">
+<script defer src="/population.js"></script>
+<script defer src="/screens.js"></script>
+</head>
+<body>
+<header><div class="frame top">
+ <a class="brand" href="/"><svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true"><rect x="0" y="0" width="36" height="36" rx="9" fill="#076e68"/><path d="M5 19h6l3-6 4 14 4-19 3 11h6" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>DANT audit</a>
+ <span class="project">M2 electrophysiology</span>
+ <span class="mode" id="mode">Local screening</span>
+ <button type="button" data-help>How it works</button>
+</div></header>
+<main class="frame">
+  <div id="port" hidden></div>
+  <div id="message" role="status"></div>
+  <div id="notice" role="alert" hidden></div>
+  <div id="saveStatus" role="status" hidden></div>
+  <section id="begin" class="conversation" hidden>
+    <div class="turn">
+      <span class="avatar" aria-hidden="true"></span><div class="words"><div class="kicker">DANT ASSISTANT</div>
+      <h1>How would you like to start?</h1>
+      <p>I can screen one rat across all recording sessions or open results already saved on this Mac.</p></div>
+    </div>
+    <div class="choices">
+      <button id="newAudit" type="button"><span class="num">1</span><span><b>Recompute audit</b><small>Choose a rat, check your files and save a new run.</small></span><span aria-hidden="true">→</span></button>
+      <button id="useAudit" type="button"><span class="num">2</span><span><b>Use existing audit</b><small>Open a saved screen or review the original pilot.</small></span><span aria-hidden="true">→</span></button>
+    </div>
+    <div id="preview"><h2>Screening status</h2><p id="previewText">Checking saved runs…</p><div id="listPreview"></div></div>
+  </section>
+  <section id="recompute" class="conversation" hidden>
+    <a class="back" href="/">← Start over</a>
+    <div class="answer">Recompute audit</div>
+    <div class="turn"><span class="avatar" aria-hidden="true"></span><div class="words"><h1>Which rat should I screen?</h1>
+      <p>Each run covers all session gaps. Earlier results stay available.</p></div></div>
+    <div id="chooseRat"></div>
+    <div id="locations" hidden>
+      <div class="answer"><span id="selectedRat"></span><button id="change" class="link">Change rat</button></div>
+      <div class="turn"><span class="avatar" aria-hidden="true"></span><div class="words">
+        <h2 id="fileQuestion"></h2>
+        <p>I’ve filled in the current project paths. Paste a folder path to use a different location.</p>
+      </div></div>
+      <form id="fileForm" class="inputs">
+        <label>Electrophysiology folder<input type="text" id="ephys" required autocomplete="off" spellcheck="false" aria-describedby="reqfiles"></label>
+        <p id="reqfiles">Choose the paper project, its <b>data/Ephys</b> folder or <b>Units.csv</b>. I need these four files together.</p>
+        <div class="filetags"><code>Units.csv</code><code>Behavior.csv</code><code>SpikeTimesIndex.csv</code><code>SpikeTimes.bin</code></div>
+        <details><summary>Prepared DANT and session features</summary>
+          <p>These local files supply the saved drift correction, waveforms, pilot and spike timing features. They must match this rat’s prepared recordings.</p>
+          <label>Prepared rat folder<input id="prepared" type="text" autocomplete="off" spellcheck="false"></label>
+          <p>units.csv, waves.npz, summary.json, pilot.csv, data/catalog.js and the adjacent data/pairs_*.js files.</p>
+          <label>Session features folder<input id="features" type="text" autocomplete="off" spellcheck="false"></label>
+          <p>One features_YYYYMMDD.npz file per recording date. Use the cache directory or its parent.</p>
+        </details>
+        <div class="fileActions actions"><button type="submit" id="check" class="primary">Check files</button><button type="button" class="link" id="resetPaths">Restore project paths</button></div>
+      </form>
+      <div id="checked" hidden aria-live="polite">
+        <div class="turn"><span class="avatar" aria-hidden="true"></span><div class="words">
+         <h2 id="fileStatus"></h2><div id="checklist"></div><p id="ready"></p>
+         <div class="dest">Results will be saved in a new run folder under <code id="savePath"></code></div>
+         <button id="calculate" class="primary" type="button" hidden></button>
+        </div></div>
+      </div>
+    </div>
+  </section>
+  <section id="home" hidden>
+    <div class="toolbar"><a class="back" href="/">← Start over</a><a class="button" href="/?view=recompute">Recompute audit</a></div>
+    <div class="intro"><div><div class="kicker">DUPLICATE REVIEW</div><h1>Choose a rat</h1>
+      <p>Pseudopopulation counts refer to selected units. Decisions count pairs that still need a vote.</p>
+    </div><div class="progressBox" id="totals"></div></div>
+    <div id="running" hidden role="status"></div>
+    <div class="popIntro"><label>Auto Same <select id="homeMode" aria-label="Automatic rule"></select></label>
+      <span>Auto only ignores votes. After curation includes saved choices in this browser.</span>
+      <button class="primary saveCuration" title="Write a new folder with the kept units, full ledger and review files for all rats">Save curation CSV</button></div>
+    <div class="sheet"><table class="rats">
+      <thead><tr><th>Rat</th><th>Step 4</th><th>Auto only</th><th>After curation</th><th>Decisions remaining</th><th>All sessions</th><th>Actions</th></tr></thead>
+      <tbody id="roster"></tbody><tfoot id="studyTotals"></tfoot>
+    </table></div>
+    <div class="under"><span id="coverage"></span><span id="checkInfo"></span></div>
+    <details id="outsideRats" hidden></details>
+    <div id="bad"></div>
+    <section class="footgrid">
+      <div><h2>Adjacent pilot</h2><p>Open the original list to compare consecutive recording sessions. The number shows flagged recording pairs. You can recheck the measurements at any time.</p></div>
+      <div><h2>All-session screen</h2><p>Compare every session with every other session on the same shank, using a drift-corrected distance below 500 µm. Redo keeps previous runs and manual reviews.</p></div>
+    </section>
+  </section>
+  <section id="results" hidden>
+    <a class="back" href="/?view=saved">← All rats</a>
+    <div class="intro"><div><div class="kicker">ALL SESSIONS</div><h1 id="ratName"></h1><p id="overview"></p></div>
+      <div class="actions"><label>Saved run <select id="versions"></select></label><a id="export" class="button">Full CSV</a><button id="downloadShown" class="primary">Export list</button></div>
+    </div>
+    <div class="savedPath"><span>Saved locally</span> <code id="runPath"></code> <button class="link" id="copyPath">Copy folder path</button></div>
+    <div id="stats" role="group" aria-label="Population selection"></div>
+    <div id="queueInfo" hidden>
+      <strong id="queueCount" role="status"></strong>
+      <button id="protectedPairs" hidden title="These scores pass the rule but a manual decision or group constraint prevents an automatic exclusion."></button>
+      <button id="groupChecks" hidden title="Show pseudopopulation pairs touching a group with conflicting votes or an unresolved keep choice."></button>
+    </div>
+    <p id="scopeHelp"></p>
+    <div id="autoRow" hidden><label for="autoMode">Auto Same</label><select id="autoMode"></select><span id="autoSummary"></span>
+    <details><summary>How it works</summary><p>Each rat has its own naïve Bayes model. The score estimates whether the waveform correlation, ACG correlation and corrected distance resemble recordings in the same DANT track. DANT is an imperfect reference. The alternative hard rule uses both correlations above 0.90 and distance below 25 µm.</p>
+    <p>Only selected recordings on different dates can be excluded. The audited copy keeps recordings with more correct trials first. Every automatic exclusion directly matches its retained representative. Ties use UnitID order. Date overlap merits review. Human votes take priority. Manual only turns off all automatic exclusions. The setting applies to all rats in this browser.</p></details></div>
+    <div id="cohortBar" hidden><div><b id="ratCount"></b><b id="cohortCount"></b><small id="cohortNote"></small></div><button class="primary saveCuration" title="Save the current selection for all rats on disk">Save curation CSV</button><button id="ratHeat" type="button">Population heatmap</button><button id="keptCSV" disabled>Kept CSV</button><button id="ledgerCSV" disabled>Audit CSV</button><button id="handoff" class="primary" disabled title="Download choices, notes and kept units for all rats in this browser">Export for synthesis</button></div>
+    <div class="bar">
+     <label class="grow">Search <input type="search" id="search" placeholder="Pair #, track, date or unit"></label>
+     <label>Intervening sessions<select id="gap"><option value="any">Any number</option><option value="adj">None · adjacent</option><option value="non">At least one</option><option value="mid">One or two</option><option value="long">Three or more</option></select></label>
+     <label>Evidence<select id="rule"><option value="any">All flagged pairs</option><option value="matched">Matched similarity rule</option><option value="stat">q+ below 0.05</option><option value="both">Pass both</option><option value="conflict">Conflicting dates</option></select></label>
+     <label>Status<select id="decision"><option value="any">All reviews</option><option value="Needed">Decision needed</option><option value="Protected">Rule met, both kept</option><option value="Auto">Auto Same</option><option value="Confirm">Same pending</option><option value="Hold">Check group</option><option value="Unseen">Unseen</option><option value="Seen">Seen without vote</option><option value="Edited">Edited</option><option value="Together">Together after edit</option><option value="Pending">No vote or link</option><option>Unreviewed</option><option>Reviewed</option><option>Same</option><option>Different</option><option>Unsure</option></select></label>
+     <button id="clear">Reset</button>
+    </div>
+    <div class="under above">
+      <div class="reviewSummary"><span id="reviewProgress" role="status"></span><span id="found"></span><span id="seenProgress"></span><button id="listUnseen" class="primary" disabled>Next unseen</button></div>
+      <span>Skipped counts intervening sessions. Distances use DANT correction. Criteria can overlap.</span>
+    </div>
+    <div class="sheet"><table class="pairs"><thead><tr><th scope="col" class="pairID" title="Row number in this saved run, before filtering">Pair #</th><th scope="col" class="reviewed" title="A checkmark means you saved Same, Different or Unsure for this pair.">Status</th><th>Recording A</th><th>Recording B</th><th>Skipped</th><th>Days</th><th>µm</th><th>Wave r</th><th>ACG r</th><th>PSTH r</th><th>q+</th><th>Evidence</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="under page"><div class="actions"><button id="prev">Previous</button><span id="range"></span><button id="next">Next</button></div><span><a id="pilotFile">Recomputed pilot CSV</a> · <a id="qc">Coverage CSV</a> · <a id="meta">Run details</a></span></div>
+  </section>
+</main>
+<dialog id="psthDialog" aria-labelledby="psthTitle">
+  <div class="psthTop"><h2 id="psthTitle">Population PSTH</h2><form method="dialog"><button>Close</button></form></div>
+  <div class="psthTop"><label>Reference landmarks<select id="psthRef"><option value="original">Original population</option><option value="subset">Recalculate from kept units</option></select></label>
+    <span id="psthCounts"></span><button id="psthRun">Regenerate</button></div>
+  <div id="psthState" role="status"></div>
+  <div id="psthLinks"></div><img id="psthImage" alt="Before and after population heatmaps at 750 and 1500 ms" hidden>
+  <small id="psthFolder"></small>
+</dialog>
+<dialog id="help"><h2>How to read the two screens</h2>
+<p><b>Decision needed</b> shows original pseudopopulation pairs with two retained recordings, no saved vote and no passing automatic rule. Missing scores stay in the queue. Use <b>Next decision</b> even if you have opened every pair. <b>Auto Same</b> means automatic handling has excluded at least one recording. <b>Rule met, both kept</b> means the score passes but a manual choice or group constraint prevents removal. These pairs require no score review. Check the group separately before exporting. <b>Unreviewed</b> also includes pairs with a recording already excluded by a different decision.</p>
+<p><b>Recompute audit</b> asks for local data locations, checks the prepared inputs, then saves a new result folder. <b>Use existing audit</b> opens a previous result directly. These prompts run locally without an API key.</p>
+<p><b>Pseudopopulation</b> includes the exact Step 4 recordings used for Step 7a. When both are selected, Same keeps the one with more correct trials in this browser’s audited copy. You can override it. Use Same pending to confirm older votes. Kept CSV and Audit CSV cover the entire study, including unreviewed recordings. Export for synthesis saves the current selection, eligible pair votes and notes across all rats to one local JSON file. Quick scan requires both screening criteria. Fig. 2E is the trigger-modulated subset. Other dates gives one example when other recordings on two represented tracks passed the screen. Scores, reviews and edits stay attached to their original recordings. <b>Export list</b> saves all filtered rows, including their full-screen pair numbers and original population representatives. <b>Full CSV</b> contains the entire saved screen.</p>
+<p><b>Next unseen</b> moves forward through the current results and wraps once. It skips opened pairs, saved votes and pairs already together after edits. Visit history begins with this version on this browser and port. A visit alone leaves the vote empty. Use <b>Seen without vote</b> to revisit open questions.</p>
+<p><b>Pair #</b> is the row number in this saved run. Search for a number with #, for example <b>#32</b>. Reset the filters first to search every pair. The most recent pair in this tab is marked <b>Last viewed</b>. A new run can have different numbers.</p>
+<p><b>Reviewed</b> means you saved Same, Different or Unsure for these two recordings. An empty circle means no decision yet. Opening a pair, adding a note or starring it leaves its review status unchanged. The count covers the active list. Use <b>Status</b> to filter the list. <b>Edited</b> means these recordings now share a track after an edit. <b>Unit edited</b> means an assignment changed and they remain separate. The note under Inspect pair explains the change. Original DANT numbers stay visible. <b>Together after edit</b> finds joined pairs. <b>No vote or link</b> skips pairs that have a vote or now share a track.</p>
+<p>The adjacent pilot uses the original thresholds. A pair needs corrected waveform r ≥ 0.90 and matched PSTH r ≥ 0.50. <b>Recheck</b> recomputes and compares the pilot to the saved results. It leaves them intact.</p>
+<p><b>Run screen</b> checks the pilot, then examines all recording dates for this rat. It uses exported units on the same shank, less than 500 µm apart after DANT motion correction. The results include separate tracks meeting the matched similarity rule at any gap, or a recalibrated q+ below 0.05.</p>
+<p>q+ estimates the false discovery rate for a set of pairs. The app estimates it separately for 1, 2–3 and 4+ recording steps and for each feature set. Matched PSTHs take precedence. “FP pooled” indicates a foreperiod comparison. A dash means unavailable.</p>
+<p>A conflict means the tracks share a session and cannot be joined. Missing observations may reflect MUA or other causes. Use the pair view to inspect intervening sessions and competing units.</p>
+<p>Opening or redoing a screen never votes, merges tracks, edits source data or calls a model. Previously saved results remain available while a new run completes.</p>
+<form method="dialog"><button class="primary">Close</button></form></dialog>
+<dialog id="confirm"><h2 id="confirmTitle"></h2><p id="details"></p><p>Leave the server running. You can browse existing results during the check. No model call is made.</p>
+<form method="dialog" class="actions"><button value="cancel">Cancel</button><button class="primary" id="approve" value="yes">Redo screen</button></form></dialog>
+</body></html>

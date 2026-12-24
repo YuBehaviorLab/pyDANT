@@ -1,0 +1,18 @@
+.windowPlot{display:block;min-width:0;width:100%;font-size:13px;line-height:1.4;color:#183442;margin:10px 0 18px}
+.windowPlot .wpBar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;border-top:1px solid #d5e0e4;padding:12px 0 9px}
+.windowPlot .wpBar strong{font-size:15px;margin-right:auto}
+.windowPlot .wpBar select{width:auto;max-width:100%;font-size:13px;height:32px;background-color:white}
+.windowPlot .wpBar label{display:flex;align-items:center;gap:5px}
+.windowPlot .wpBar input{width:14px;height:14px;accent-color:#006c65}
+.windowPlot .wpStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:10px;background:#f1f6f8;padding:10px 14px;border-radius:9px}
+.windowPlot .wpStats b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.windowPlot .wpStats div:first-child b{color:#096ba7}
+.windowPlot .wpStats div:nth-child(2) b{color:#c84c12}
+.windowPlot .wpStats small,.windowPlot .wpInfo{font-size:12px;color:#47616e}
+.windowPlot .wpInfo{margin:8px 0}
+.windowPlot .wpScroll{display:flex;overflow:auto;align-items:flex-start;max-height:480px;max-height:min(52vh,520px);scrollbar-gutter:stable;border:1px solid #d5e0e4;border-radius:8px;background:white;gap:6px}
+.windowPlot .wpScroll svg{height:auto;flex:1 1 auto;max-width:min(100%,720px);min-width:min(325px,90%);margin:auto}
+.windowPlot .wpScroll g{cursor:pointer}
+.windowPlot .wpScroll .wpActive rect{fill:#edf9f7;stroke:#4eaaa4}
+.windowPlot .wpFocus{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;color:#415b68;align-items:center;margin-top:4px}
+.windowPlot .wpFocus svg{width:240px;height:78px}

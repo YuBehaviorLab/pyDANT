@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>dant_audit_agent</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="agent.css">
+</head>
+<body>
+<header>
+  <button class="icon" id="menu" aria-label="Toggle unit list" title="Toggle unit list"></button>
+  <svg class="logo" viewBox="0 0 34 32" aria-hidden="true"><path d="M2 17H8L12 9L16 28L20 3L24 18H32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <h1>dant_audit_agent</h1><span id="rat" hidden></span>
+  <select id="ratSelect" aria-label="Rat from Units.csv"></select>
+  <span id="scope" class="muted"></span>
+  <div class="spacer"></div>
+  <span id="storage" role="status"></span>
+  <input id="file" type="file" accept=".csv,text/csv" hidden>
+  <button id="import" class="plain">Import</button>
+  <button id="export">Export reviews</button>
+  <button id="help" title="How to use this browser" aria-label="How to use this browser">How to use</button>
+</header>
+<div id="tools">
+  <button class="primary" id="analyze">Analyze unmatched units</button>
+  <button id="historyBtn">Waveform history</button>
+  <button id="checkPair" hidden>Check this pair</button>
+  <span id="sourceLabel"></span><div class="spacer"></div>
+  <a id="guidefile" href="README.md" target="_blank" rel="noopener">Methods</a>
+</div>
+<div id="workspace">
+  <aside>
+    <nav id="views" class="tabs" aria-label="Browse data">
+      <button data-view="candidates">Audit suggestions</button><button data-view="dant">DANT matches</button><button data-view="nearby">Nearby</button><button data-view="units">All units</button>
+    </nav>
+    <div id="listHelp"></div><section id="filters">
+      <div class="search"><span id="lens"></span><input id="query" type="search" autocomplete="off" placeholder="Channel, date or unit ID" aria-label="Search unit names, sessions or DANT IDs"></div>
+      <div id="targetRow" class="line" hidden>Choose for <div class="segment" id="target"><button data-t="a">A</button><button data-t="b">B</button><button data-t="solo">Single unit</button></div></div>
+      <div id="anchor" hidden></div>
+      <div class="line"><select id="day" aria-label="Recording date"></select><select id="sort" aria-label="Sort results"></select></div>
+      <div class="line" id="criteria">
+        <select id="reviewFilter" aria-label="Filter by review status">
+          <option value="">All reviews</option><option value="new">Unreviewed</option><option value="star">Starred</option><option value="Same">Same</option><option value="Different">Different</option><option value="Unsure">Unsure</option><option value="note">Has notes</option>
+        </select>
+        <select id="relation" aria-label="Filter by track" hidden><option value="">All tracks</option><option value="different">Different IDs</option><option value="same">DANT matches</option><option value="flag">Suggested links</option></select>
+        <button class="plain" id="clear">Reset</button>
+      </div>
+    </section>
+    <div class="listTop"><span id="listcount"></span><span id="sortkey"></span></div>
+    <div id="list" aria-label="Results"></div>
+    <div id="navline">
+      <button id="prev" aria-label="Previous result" title="Previous result (←)"></button>
+      <span id="counter"></span>
+      <button id="next" aria-label="Next result" title="Next result (→)"></button>
+    </div>
+  </aside>
+  <main id="main">
+    <div id="message" role="status">Loading unit data…</div>
+    <div id="content" hidden>
+      <div id="unitHeader">
+        <div id="a" class="unit"></div>
+        <div id="between"><button class="icon" id="swap" title="Swap A and B" aria-label="Swap A and B"></button></div>
+        <div id="b" class="unit"></div>
+        <div id="mode" class="segment" aria-label="Waveform and position">
+          <button data-mode="0">Drift corrected</button><button data-mode="1">Raw</button>
+        </div>
+      </div>
+      <div id="origin"></div><div id="chainBanner" hidden></div><div id="pairNote" hidden role="status"></div><div id="statusline">
+        <div id="match"></div>
+        <div id="review"><span class="reviewTitle">Your call</span>
+          <button id="star" class="icon" title="Star this pair (S)" aria-label="Star this pair"></button>
+          <div id="decision" class="segment"><button data-d="Same">Same</button><button data-d="Different">Different</button><button data-d="Unsure">Unsure</button></div>
+          <button class="icon" id="note" title="Review notes (N)" aria-label="Review notes"></button>
+        </div>
+      </div>
+      <section id="notes" hidden><textarea id="memo" aria-label="Review notes" placeholder="Evidence or uncertainty about this pair…" rows="2"></textarea><button id="done">Done</button></section>
+      <div id="analysis">
+        <div class="plots">
+          <section id="waves">
+            <div class="sectionHead"><h2>Waveforms</h2><span id="waveR" class="stat"></span>
+              <div class="spacer"></div><label id="alignLabel"><input type="checkbox" id="align" checked> Align</label>
+              <select id="waveStyle" aria-label="Select contacts or peaks"></select>
+            </div>
+            <div id="waveCharts"></div>
+            <div class="caption" id="waveInfo"></div>
+          </section>
+          <section id="psth">
+            <div class="sectionHead"><h2>PSTHs</h2><span id="psthR" class="stat"></span><div class="spacer"></div>
+              <select id="psthStyle" aria-label="PSTH trials"></select>
+            </div>
+            <div id="psthCharts"></div>
+            <div id="rateInfo" class="caption"></div>
+          </section>
+        </div>
+        <section id="probe">
+          <div class="sectionHead"><h2>Probe location</h2><span id="distance" class="stat"></span></div>
+          <div id="map"></div>
+          <div id="positions"></div>
+          <div id="siteKey"></div>
+          <div id="alternatives"></div><div id="tracks"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+<div id="tooltip" hidden></div>
+<dialog id="guide">
+  <div class="sectionHead"><h2>Reviewing unit identity</h2><div class="spacer"></div><button id="closeHelp">Close</button></div>
+  <div id="explanation"></div>
+</dialog>
+<dialog id="chainDialog" class="agentPanel" aria-labelledby="chainTitle">
+  <div class="panelBar"><h2 id="chainTitle">Analyze unmatched units</h2><span id="chainRat"></span><div class="spacer"></div>
+    <button id="downloadEdges">Export candidates</button><button data-close>Close</button></div>
+  <form id="runFilter" class="toolsRow">
+    <label>Show<select id="chainScope"><option value="single">Includes a single-session unit</option><option value="all">All separate tracks</option><option value="focus">Track of A</option><option value="overlap">Only session conflicts</option></select></label>
+    <label>Evidence<select id="tier"><option value="strong">q+ &lt; 0.01</option><option value="likely" selected>q+ &lt; 0.05</option><option value="possible">q+ &lt; 0.20 · exploratory</option><option value="custom">Custom correlations</option></select></label>
+    <label>Session gap<select id="gap"><option value="1">Adjacent</option><option value="2">Up to 2</option><option value="3" selected>Up to 3</option></select></label>
+    <label>Distance &lt; µm<input id="radius" type="number" min="1" max="500" step="any" value="500" required></label>
+    <div id="customRules" hidden>
+      <label>Waveform r ≥<input id="wfCut" type="number" min="-1" max="1" step="0.01" value="0.90" required></label>
+      <label>ACG r ≥<input id="acgCut" type="number" min="-1" max="1" step="0.01" value="0.50" required></label>
+      <label>PSTH r ≥<input id="psthCut" type="number" min="-1" max="1" step="0.01" value="0.50" required></label>
+      <label><span>Require PSTH</span><input type="checkbox" id="needp" checked></label>
+    </div>
+    <button type="submit" id="runGraph" class="primary">Run analysis</button>
+  </form>
+  <div class="toolsRow" id="summaryBar"><span id="chainStats" role="status"></span><div class="spacer"></div>
+    <input type="search" id="searchLinks" placeholder="Track, date or channel" aria-label="Search candidate pairs"></div>
+  <div class="scroller" id="results"></div>
+  <div class="explain" id="chainKey"></div>
+</dialog>
+<dialog id="waveDialog" class="agentPanel" aria-labelledby="waveTitle">
+  <div class="panelBar"><h2 id="waveTitle">Waveform history</h2><span id="waveRat"></span><div class="spacer"></div>
+    <button id="locate">Find reference</button><button data-close>Close</button></div>
+  <div class="toolsRow">
+    <label>Recordings<select id="trackSet"></select></label>
+    <label>Reference day<select id="reference"></select></label>
+    <label>Sites<select id="traceMode"><option value="corrected">10 fixed · drift corrected</option><option value="raw">10 fixed · raw</option><option value="span">Raw · full path</option></select></label>
+    <label>Amplitude<select id="normalize"><option value="common">Common µV scale</option><option value="own">Normalize each day</option></select></label>
+    <label class="check"><input type="checkbox" id="overlay" checked>Overlay reference</label>
+  </div>
+  <div id="historyInfo" role="status"></div>
+  <div class="scroller" id="traces"></div>
+  <div class="explain" id="waveKey"></div>
+</dialog>
+<script src="roster.js"></script>
+<script src="data/catalog.js"></script>
+<script src="data/dant_links_20261214.js"></script>
+<script src="signals.js"></script>
+<script src="plots.js"></script>
+<script src="browser.js"></script>
+<script src="agent.js"></script>
+</body>
+</html>

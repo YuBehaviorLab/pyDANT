@@ -1,0 +1,69 @@
+<section id="auditPanel" aria-label="Pair assistant">
+  <div class="apHead">
+    <svg viewBox="0 0 30 30" width="29" height="29" fill="none" aria-hidden="true">
+      <rect width="30" height="30" rx="8" fill="#0B6966"/>
+      <path d="M5 16H10L13 8L17 22L20 13L22 16H25" stroke="white" stroke-width="1.8" stroke-linejoin="round"/>
+    </svg>
+    <h2>Pair assistant</h2><button id="apModel" type="button">Local only</button>
+    <button class="apIcon" id="apClose" aria-label="Close assistant">×</button>
+  </div>
+  <div id="apBody">
+    <div id="apTitle"></div>
+    <div class="apRow"><label for="apCases">Review case</label><select id="apCases"></select></div>
+    <div id="apQuick"></div>
+    <div id="apQuestion"></div>
+    <div id="apState" role="status" aria-live="polite"></div>
+    <div id="apAnswer"></div>
+    <div id="apEvidence"></div>
+    <div id="apLog"></div>
+  </div>
+  <div id="apComposer">
+    <textarea id="apInput" aria-label="Question for Astra Max" maxlength="2000" rows="2" placeholder="Ask about this pair…"></textarea>
+    <div class="apRow">
+      <button id="apJson" disabled>JSON</button><button id="apMd" disabled>Markdown</button>
+      <div class="spacer"></div><button id="apSend" class="primary">Connect Astra Max</button>
+    </div>
+    <small id="apHint">Questions and recordings stay on this Mac until you confirm an API request.</small>
+  </div>
+</section>
+<dialog id="apData" class="apDialog" aria-labelledby="apDataTitle">
+  <div class="apHead"><h2 id="apDataTitle">Open local data</h2><button class="apIcon" data-ap-close aria-label="Close">×</button></div>
+  <div class="apInside">
+    <p>Choose a pair from this project's prepared data. The CSV selects recordings by name. It never replaces the original data.</p>
+    <label for="apPath">Project CSV or Ephys folder</label>
+    <div class="apRow"><input id="apPath" type="text" value="data/Ephys/Units.csv" spellcheck="false"><button id="apLoadPath">Read path</button></div>
+    <div class="apRow"><button id="apBrowse">Choose CSV…</button><span id="apFilename">Read on this computer only</span></div>
+    <input id="apFile" type="file" accept=".csv,text/csv" hidden>
+    <p class="apSmall">Use a UTF-8 CSV with UnitA and UnitB, or a UnitName or UnitID column. Up to 24 MB. Only the seven prepared rats are available. Use Import reviews for decisions.</p>
+    <div id="apDataStatus" role="status"></div>
+    <div id="apChoose" hidden>
+      <label for="apRat">Rat</label><select id="apRat"></select>
+      <label for="apFirst" id="apFirstLabel">Recording A</label><select id="apFirst"></select>
+      <div id="apSecondWrap"><label for="apSecond">Recording B</label><select id="apSecond"></select></div>
+      <button id="apOpen" class="primary">Compare selected pair</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="apConnect" class="apDialog" aria-labelledby="apConnectTitle">
+  <div class="apHead"><h2 id="apConnectTitle">Connect GPT-6.3 Astra Max</h2><button class="apIcon" data-ap-close aria-label="Close">×</button></div>
+  <div class="apInside">
+    <p id="apModeText"></p>
+    <ol>
+      <li>Check <a href="https://platform.openai.com/settings/organization/billing/overview" target="_blank" rel="noreferrer">API billing</a> and create a <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer">project API key</a>. API use is billed separately from ChatGPT.</li>
+      <li>Stop this server in Terminal with Control-C. In the <b>DANT_Audit</b> folder, double-click <b>Connect Astra Max.command</b>. Enter your key at the hidden Terminal prompt. Never put a key in the question box.</li>
+      <li>Pick a pair and a question. Select <b>Ask Astra Max</b> and confirm the transfer. The Python server uses <code>gpt-6.3-astra</code> with <code>max</code> reasoning.</li>
+    </ol>
+    <p>One example with 20,000 total input and 4,000 billed output tokens costs about US$0.32 at standard rates. Actual usage varies across tool calls and reasoning.</p>
+    <p class="apSmall">You can keep using all local measurements without an API key. <a href="assistant-guide" target="_blank" rel="noopener">Read the setup and methods</a></p>
+  </div>
+</dialog>
+<dialog id="apConfirm" class="apDialog" aria-labelledby="apConfirmTitle">
+  <div class="apHead"><h2 id="apConfirmTitle">Send this question to OpenAI?</h2><button class="apIcon" data-ap-close aria-label="Cancel">×</button></div>
+  <div class="apInside">
+    <div id="apPreview"></div>
+    <p>Astra Max will receive this question, up to two previous exchanges about this pair, recording names, dates, track IDs, settings and numerical summaries. It may request further summaries of nearby alternatives, conflicts and related histories.</p>
+    <p>Raw traces, spike times, trial rows, files, paths and manual notes stay local. Graph results may reflect review holds. Avoid including private information in questions.</p>
+    <p>Paid API use. Up to four requests, each limited to 8,192 output tokens. Storage is off for Responses. Provider safety logs may still apply. A separate JSON record will be saved locally.</p>
+    <div class="apRow"><button data-ap-close>Cancel</button><div class="spacer"></div><button id="apApprove" class="primary">Send summaries once</button></div>
+  </div>
+</dialog>
