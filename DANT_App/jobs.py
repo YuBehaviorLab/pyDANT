@@ -31,6 +31,30 @@ def engine():
     raise ValueError("Place the pyDANT checkout next to DANT_App or set PYDANT_HOME to its root.")
 
 
+def lag_default(root, settings=None):
+    """Older engines have no selectable lag. Never claim a shift was used there."""
+    module = root / "pyDANT/IterativeClustering.py"
+    if not module.exists() or "def waveformLagSamples(" not in module.read_text(encoding="utf8"):
+        return None
+    if settings is None:
+        with (root / "settings.json").open() as f:
+            settings = hjson.load(f)
+    lag = settings["waveformCorrection"].get("max_lag_samples", 2)
+    required(type(lag) is int and lag >= 0, "Check max_lag_samples in the pyDANT settings.")
+    return lag
+
+
+def selected_lag(value, default):
+    if value is None or value == "":
+        return default
+    required(default is not None, "This pyDANT checkout does not support lag selection.")
+    required(
+        type(value) in (int, str) and str(value) in {"0", "1", "2", str(default)},
+        "Select a supported waveform lag.",
+    )
+    return int(value)
+
+
 def array_list(data):
     folder, rat = data["folder"], data["rat"]
     files = discover(folder)
@@ -65,7 +89,7 @@ def notebook(root):
             "code",
             "import json, subprocess, sys\nfrom pathlib import Path\nimport pandas as pd\nroot = Path.cwd()\nif not (root / 'config.json').is_file() or not (root/'run.py').is_file():\n    root = Path("
             + repr(str(root))
-            + ")\nconfig = json.loads((root/'config.json').read_text())\nprint(root, config['rat'], config['region'], config['engine_commit'])\nprint('Inputs', *config['paths'].values(), sep='\\n')\nprint('Behavior', config['behavior'] or ('RTarray' if config['events'] else 'disabled'))\nprint('Waveform check', config['qc'])\nprint('Depth limits', config['low'], config['high'], 'shank', config['shank'])",
+            + ")\nconfig = json.loads((root/'config.json').read_text())\nprint(root, config['rat'], config['region'], config['engine_commit'])\nprint('Inputs', *config['paths'].values(), sep='\\n')\nprint('Behavior', config['behavior'] or ('RTarray' if config['events'] else 'disabled'))\nprint('Waveform check', config['qc'])\nprint('Waveform lag limit (samples)', config.get('max_lag_samples') if config.get('max_lag_samples') is not None else 'engine default')\nprint('Depth limits', config['low'], config['high'], 'shank', config['shank'])",
         ),
         (
             "markdown",
@@ -134,7 +158,8 @@ def configuration(data):
     low, high = [float(data[k]) if str(data.get(k, "")).strip() else None for k in ("low", "high")]
     shank = int(data["shank"]) if data.get("shank") else None
     required(low is None or high is None or low <= high, "Reverse the depth limits.")
-    with (engine() / "settings.json").open() as f:
+    root = engine()
+    with (root / "settings.json").open() as f:
         settings = hjson.load(f)
     minimum = max(
         settings[section]["n_nearest_channels"] for section in ("spikeLocation", "waveformCorrection")
@@ -143,6 +168,7 @@ def configuration(data):
     required(qc in ("repair", "check"), "Choose a waveform screening mode.")
     return dict(
         qc=qc,
+        max_lag_samples=selected_lag(data.get("max_lag_samples"), lag_default(root, settings)),
         paths=paths,
         inputs=inputs,
         rat=data["rat"],

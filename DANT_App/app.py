@@ -11,7 +11,7 @@ from threading import Lock, Timer
 import webbrowser
 
 from arrays import discover, required
-from jobs import APP, RUNS, engine, inspect, launch
+from jobs import APP, RUNS, engine, inspect, launch, lag_default
 
 STATIC = {
     "/": ("index.html", "text/html"),
@@ -72,7 +72,8 @@ class Work:
 
     def api(self, route, data):
         if route == "/settings":
-            return dict(engine=str(engine()), output=str(RUNS))
+            root = engine()
+            return dict(engine=str(root), output=str(RUNS), max_lag_samples=lag_default(root))
         if route == "/picker":
             return {"path": browse(data.get("file") is True)}
         if route == "/rats":

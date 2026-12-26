@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 let busy=false, active=false, timer, revision=0;
 const dates=()=>[...$("rows").querySelectorAll("input:checked")].map(e=>e.value);
-const values=()=>Object.fromEntries(["folder","rat","region","qc","mode","behavior","shank","low","high","reference","output"].map(id=>[id,$(id).value.trim()]));
+const values=()=>Object.fromEntries(["folder","rat","region","qc","max_lag_samples","mode","behavior","shank","low","high","reference","output"].map(id=>[id,$(id).value.trim()]));
 async function api(path,data={}){
   const res=await fetch("/"+path,{method:"POST",headers:{"Content-Type":"application/json","X-DANT":"1"},body:JSON.stringify(data)});
   const obj=await res.json();
@@ -107,6 +107,7 @@ function render(s){
       v.textContent=n;el.append(v,label);$("metrics").append(el);
     }
     let note=s.peth?"Used behavioral responses for motion estimation.":"Behavioral responses omitted. Used waveforms and autocorrelograms.";
+    if(s.max_lag_samples!=null) note+=" Waveform correlation · "+(s.max_lag_samples?"best lag within ±"+s.max_lag_samples+" samples.":"zero lag.");
     const r=s.reference;
     if(r)note+=" On "+r.common+" shared units, "+r.both+" pairs agree, "+r.only_python+" occur only in pyDANT and "+r.only_reference+" only in the reference. See ReferencePairs.csv.";
     $("compare").textContent=note+(s.comparison_warning?" Reference unavailable. "+s.comparison_warning:"");
@@ -134,4 +135,18 @@ $("copy").onclick=()=>work(async()=>{
   $("copy").textContent="Copied";
   setTimeout(()=>$("copy").textContent="Copy path",1600);
 });
-work(async()=>{const s=await api("settings");$("output").placeholder=s.output;$("engine").textContent=s.engine;await poll()});
+work(async()=>{const s=await api("settings");$("output").placeholder=s.output;$("engine").textContent=s.engine;
+  const lag=$("max_lag_samples"), help=$("lagHelp");
+  if(s.max_lag_samples==null){
+    help.textContent="This pyDANT version has no selectable waveform lag.";
+  }else{
+    lag.replaceChildren();
+    for(const n of new Set([2,1,0,s.max_lag_samples])){
+      const label=n?"Best lag · ±"+n+(n===1?" sample":" samples"):"Zero lag · full waveform";
+      lag.add(new Option(label,String(n)));
+    }
+    lag.value=String(s.max_lag_samples);
+    lag.disabled=false;
+    help.textContent="One time shift applies to all sites in a pair. Zero lag reproduces the original comparison.";
+  }
+  await poll()});

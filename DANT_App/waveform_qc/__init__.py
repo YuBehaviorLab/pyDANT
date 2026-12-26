@@ -55,7 +55,7 @@ def acquisition(raw, session, sites):
     ]
 
 
-def screen(root, table, mode):
+def screen(root, table, mode, inspector=None):
     """Estimate from unmodified traces, record every change, check the MAT actually passed to pyDANT."""
     from .gallery import render
 
@@ -63,7 +63,7 @@ def screen(root, table, mode):
     out.mkdir()
     source = root / "spikeInfo.mat"
     mapping = root / "SiteChannels.csv"
-    rows, arrays, n, scanned, days = touchup.scan(source, mapping, None, None)
+    rows, arrays, n, scanned, days = touchup.scan(source, mapping, None, None, inspector=inspector)
     required(n == scanned == len(table), "Incomplete waveform screen.")
     proposed = [r for r in rows if r["action"] == "proposed"]
     applied = proposed if mode == "repair" else []
@@ -109,6 +109,7 @@ def screen(root, table, mode):
     )
     stats = dict(
         mode=mode,
+        detector="pyDANT" if inspector is not None else "DANT_App",
         screened=n,
         eligible=len(proposed),
         repaired=len(applied),

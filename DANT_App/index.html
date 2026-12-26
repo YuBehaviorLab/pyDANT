@@ -36,6 +36,11 @@
 <label for="qc">Pre-DANT waveform check</label>
 <select id="qc"><option value="repair">Check and repair supported gaps with kriging</option><option value="check">Check only · track original waveforms</option></select>
 <p class="note">Only interior sites with strong measured neighbors qualify. Keep edge contacts unchanged. Every estimate is logged.</p>
+<label for="max_lag_samples">Waveform correlation</label>
+<select id="max_lag_samples" aria-describedby="lagHelp" disabled>
+<option value="">Engine default</option>
+</select>
+<p class="note" id="lagHelp">Checking the pyDANT engine…</p>
 <label for="mode">Behavioral events</label>
 <select id="mode"><option value="raw">Read from r.Behavior</option><option value="csv">Use a Behavior.csv file</option><option value="off">Skip behavioral events</option></select>
 <div id="csv" class="field" hidden><input id="behavior" aria-label="Behavior file" placeholder="Behavior.csv"><button type="button" data-pick="behavior">Browse…</button></div>

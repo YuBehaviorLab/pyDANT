@@ -49,6 +49,14 @@ Scan the new `demo/` folder, select all six dates for **Demo**, keep the default
 
 After selecting one representative recording per track, use [DANT_Audit](../DANT_Audit/README.md) to check for duplicates across tracks. Its [input guide](../DANT_Audit/docs/inputs.md) lists the additional study files required for that step.
 
+## Waveform correlation
+
+In **Tracking settings**, choose **Best lag · ±2 samples**, **Best lag · ±1 sample** or **Zero lag · full waveform**. The initial choice comes from `waveformCorrection.max_lag_samples` in the connected pyDANT checkout. Older engines without this option show a disabled selector. With the current lab checkout, ±2 uses the central 60 of 64 samples at each site. The same signed time shift applies to every site in the pair during motion fitting and final clustering. Zero lag uses the full traces.
+
+The run records the choice in `config.json`, `settings.json` and `run.ipynb`. In `DANT_Output/waveform_lag_samples.npy`, element `[i, j]` shifts recording j relative to i, in input order. Positive means later. Cross-shank placeholders are zero.
+
+**Pre-DANT waveform check** is independent of lag selection. The app calls the native pyDANT detector when available and otherwise uses its bundled detector. It applies the selected policy once to the run's copy of `spikeInfo.mat` before conversion, updates the peak-site exports and saves the ledger in `WaveformQC/`. The subsequent array-level screen has `bad_channel_mode = "off"` to avoid double filling. In a direct pyDANT run, leave `bad_channel_mode = "repair"` to screen the input arrays.
+
 ## Input conventions
 
 Classic MATLAB structs and v7.3 RTarrays must contain `r.Units.SpikeNotes` with channel, unit on channel and quality. Only quality 1 enters tracking. `r.Units.SpikeTimes(j).timings` is in milliseconds. `wave_mean` has site rows and sample columns. Use one consistent sample count and sampling rate throughout. Supply `r.Units.ChanMap`, `r.ChanMap` or a sibling `catgt_Exp_g0/chanMap.mat`. The map uses xcoords, ycoords, kcoords, connected and chanMap. Missing kcoords defaults to one shank and missing connected assumes all sites. Without channel IDs the reported one-based map rows are explicitly marked. Inputs must have the same physical coordinate convention across dates.

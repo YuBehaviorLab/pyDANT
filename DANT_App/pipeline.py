@@ -41,7 +41,7 @@ def save(path, data):
     tmp.replace(path)
 
 
-def engine_settings(template, root, peth, ci):
+def engine_settings(template, root, peth, ci, max_lag_samples=None):
     with template.open() as f:
         settings = hjson.load(f)
     settings.update(
@@ -51,6 +51,11 @@ def engine_settings(template, root, peth, ci):
         save_intermediate_results=True,
     )
     settings["motionEstimation"]["compute_ci"] = ci
+    # The app screens the MAT and synchronizes peak exports before conversion.
+    # Never infer a second generation of repairs from already repaired donors.
+    settings["waveformCorrection"]["bad_channel_mode"] = "off"
+    if max_lag_samples is not None:
+        settings["waveformCorrection"]["max_lag_samples"] = max_lag_samples
     required(
         not settings["waveformCorrection"].get("path_to_motion"),
         "Use default settings with no external motion.",
@@ -251,9 +256,15 @@ def run(root):
         )
         table, peth, nsites = prepare(root, cfg, report)
         report("Checking for missing waveforms on the shared sites")
-        qc = screen(root, table, cfg["qc"])
+        qc = screen(root, table, cfg["qc"], inspector=getattr(pyDANT, "inspectWaveforms", None))
         print("Pre-DANT waveform check", qc, flush=True)
-        settings = engine_settings(root / "engine/settings.json", root, peth, cfg["ci"])
+        lag = cfg.get("max_lag_samples")
+        settings = engine_settings(root / "engine/settings.json", root, peth, cfg["ci"], lag)
+        if lag is not None:
+            required(
+                hasattr(pyDANT, "waveformLagSamples") and pyDANT.waveformLagSamples(settings) == lag,
+                "The saved pyDANT engine does not support the requested lag.",
+            )
         save(root / "settings.json", settings)
         report(f"Converting spikeInfo.mat for {len(table)} units on {nsites} sites")
         pyDANT.spikeInfo2npy(settings)
@@ -265,7 +276,11 @@ def run(root):
             + ("PETH, ACG and waveforms" if peth else "ACG and waveforms")
         )
         (pyDANT.runDANTMultiShank if multi else pyDANT.runDANT)(settings)
+        if lag is not None:
+            shifts = np.load(root / "DANT_Output/waveform_lag_samples.npy", mmap_mode="r")
+            required(shifts.shape == (len(table), len(table)), "Invalid waveform lag matrix.")
         summary = export(root, table, multi)
+        summary["max_lag_samples"] = lag
         summary.update(rat=cfg["rat"], sessions=len(cfg["paths"]), sites=nsites, peth=peth, qc=qc)
         if cfg.get("reference"):
             from benchmark import compare

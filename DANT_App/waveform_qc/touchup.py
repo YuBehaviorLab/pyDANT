@@ -197,7 +197,8 @@ def field(h, refs, key, i, default=""):
     return default
 
 
-def scan(path, site_path, shank, selected_sessions):
+def scan(path, site_path, shank, selected_sessions, inspector=None):
+    detector = inspector or inspect
     rows, arrays = [], {}
     pitch_map = {}
     if site_path:
@@ -287,7 +288,7 @@ def scan(path, site_path, shank, selected_sessions):
                 if not len(which):
                     continue
                 nchecked += len(which)
-                for j, i, lo, hi, pred, info in inspect(W[which], xyz, active, pitch_map.get(session)):
+                for j, i, lo, hi, pred, info in detector(W[which], xyz, active, pitch_map.get(session)):
                     k = ix[which[j]]
                     peak = field(h, refs, "ChannelR", k, ids.get(int(major[which[j]]), ""))
                     num = field(h, refs, "NumInChannel", k)
