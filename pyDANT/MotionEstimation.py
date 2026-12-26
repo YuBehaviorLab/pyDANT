@@ -12,6 +12,7 @@ matplotlib.use('Agg')  # Use a non-interactive backend for matplotlib
 import matplotlib.pyplot as plt
 from .IterativeClustering import iterativeClustering, InsufficientMatchesError
 from .ComputeWaveformFeatures import computeWaveformFeatures
+from .WaveformQC import loadTrackingWaveforms, badChannelMode
 from .utils import Motion
 
 def computeMotion(user_settings):
@@ -348,7 +349,7 @@ def motionEstimation(user_settings, initial_motion=None, unit_shanks=None):
     if user_settings['centering_waveforms']:
         waveform_all = np.load(os.path.join(output_folder, 'waveforms_centered.npy'))
     else:
-        waveform_all = np.load(os.path.join(data_folder, 'waveform_all.npy'))
+        waveform_all = loadTrackingWaveforms(user_settings)
 
     initialized_from_shared = initial_motion is not None
     # Initialize Motion
@@ -435,7 +436,10 @@ def getSharedMotionSettings(user_settings):
     data_folder = user_settings['path_to_data']
     waveforms = np.load(os.path.join(data_folder, 'waveform_all.npy'), mmap_mode='r')
     channel_shanks = np.load(os.path.join(data_folder, 'channel_shanks.npy')).ravel()
-    peaks = np.argmax(np.ptp(waveforms, axis=2), axis=1)
+    # Missing traces cannot establish the shank. Repairs stay on the
+    # original peak shank, so this preflight can run before preprocessing.
+    ptp = np.ptp(waveforms, axis=2)
+    peaks = np.argmax(np.where(np.isfinite(ptp), ptp, 0), axis=1)
     if np.unique(channel_shanks[peaks]).size < 2:
         return None, []
     settings = copy.deepcopy(user_settings)
@@ -492,6 +496,10 @@ def estimateSharedMotion(user_settings, shared_settings, unit_shanks):
         source = os.path.join(user_settings['output_folder'], name)
         if os.path.isfile(source):
             shutil.copy2(source, os.path.join(folder, name))
+    if badChannelMode(user_settings) == 'repair':
+        qc_dir = os.path.join(folder, 'WaveformQC')
+        os.makedirs(qc_dir, exist_ok=True)
+        shutil.copy2(os.path.join(user_settings['output_folder'], 'WaveformQC', 'repairs.npz'), qc_dir)
     sessions = np.load(os.path.join(user_settings['path_to_data'], 'session_index.npy'))
     reason = 'No fitted shared motion was retained.'
     try:

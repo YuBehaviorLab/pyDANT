@@ -4,6 +4,7 @@ import h5py
 from scipy.ndimage import gaussian_filter1d
 from joblib import Parallel, delayed
 from tqdm import tqdm
+from .WaveformQC import screenWaveforms
 from .utils import spikeLocation, computeAutoCorr
 import matplotlib
 matplotlib.use('Agg')  # Use a non-interactive backend for matplotlib
@@ -78,6 +79,11 @@ def preprocess(user_settings, additional_features=None):
         raise ValueError('SessionIndex should start from 1 and be coninuous without any gaps!')
 
     print(n_session, 'sessions found!')
+
+    # QC must precede peak selection, localization, centering and any motion fit.
+    if waveform_all.dtype.kind in 'iu':
+        waveform_all = waveform_all.astype(float)
+    screenWaveforms(user_settings, waveform_all, channel_locations, channel_shanks, sessions)
 
     motion_features = [
         feature

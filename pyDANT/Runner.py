@@ -5,9 +5,21 @@ import time
 import numpy as np
 
 from .AutoCuration import autoCuration
-from .IterativeClustering import finalClustering
+from .IterativeClustering import finalClustering, waveformLagSamples
 from .MotionEstimation import motionEstimation, getSharedMotionSettings, estimateSharedMotion
 from .Preprocess import preprocess
+from .WaveformQC import badChannelMode, loadTrackingWaveforms
+
+
+def _tracking_settings(user_settings):
+    """Record the effective lag in Output.npz, even for older settings files."""
+    settings = copy.deepcopy(user_settings)
+    settings['waveformCorrection']['bad_channel_mode'] = badChannelMode(settings)
+    lag = waveformLagSamples(settings)
+    settings["waveformCorrection"]["max_lag_samples"] = lag
+    print(f"Waveform correlation: best common lag from {-lag} to {lag} samples"
+          if lag else "Waveform correlation: zero lag, full traces")
+    return settings
 
 
 def runDANT(user_settings):
@@ -21,6 +33,7 @@ def runDANT(user_settings):
         - RunTimeSec.npy: Total runtime in seconds
     """
     time_start = time.time()
+    user_settings = _tracking_settings(user_settings)
 
     preprocess(user_settings)
     motionEstimation(user_settings)
@@ -65,6 +78,7 @@ def runDANTMultiShank(user_settings):
         )
 
     time_start = time.time()
+    user_settings = _tracking_settings(user_settings)
 
     shared_settings, additional_features = getSharedMotionSettings(user_settings)
     preprocess(user_settings, additional_features)
@@ -101,7 +115,7 @@ def runDANTMultiShank(user_settings):
 
         np.save(
             os.path.join(shank_data_folder, 'waveform_all.npy'),
-            np.load(os.path.join(data_folder, 'waveform_all.npy'))[idx_units, :, :]
+            loadTrackingWaveforms(user_settings, idx_units)
         )
         np.save(
             os.path.join(shank_data_folder, 'session_index.npy'),
@@ -142,6 +156,8 @@ def runDANTMultiShank(user_settings):
         np.save(os.path.join(shank_output_folder, 'original_unit_indices.npy'), idx_units)
 
         shank_settings = copy.deepcopy(user_settings)
+        # The per-shank data already include the global pre-tracking repairs.
+        shank_settings["waveformCorrection"]["bad_channel_mode"] = "off"
         shank_settings["path_to_data"] = shank_data_folder
         shank_settings["output_folder"] = shank_output_folder
 
@@ -192,6 +208,7 @@ def merge_multishank_outputs(user_settings, shank_ids, unit_shanks):
     n_features = len(user_settings['clustering']['features'])
 
     waveform_similarity_matrix = np.zeros((n_units, n_units))
+    waveform_lags = np.zeros((n_units, n_units), dtype=np.int16)
     isi_similarity_matrix = np.zeros((n_units, n_units))
     auto_corr_similarity_matrix = np.zeros((n_units, n_units))
     peth_similarity_matrix = np.zeros((n_units, n_units))
@@ -255,6 +272,9 @@ def merge_multishank_outputs(user_settings, shank_ids, unit_shanks):
 
         waveform_similarity_matrix[np.ix_(idx_units, idx_units)] = np.load(
             os.path.join(shank_output_folder, 'waveform_similarity_matrix.npy')
+        )
+        waveform_lags[np.ix_(idx_units, idx_units)] = np.load(
+            os.path.join(shank_output_folder, 'waveform_lag_samples.npy')
         )
         isi_similarity_matrix[np.ix_(idx_units, idx_units)] = np.load(
             os.path.join(shank_output_folder, 'ISI_similarity_matrix.npy')
@@ -369,6 +389,7 @@ def merge_multishank_outputs(user_settings, shank_ids, unit_shanks):
     output['NumClusters'] = cluster_offset
 
     np.save(os.path.join(output_folder, 'waveform_similarity_matrix.npy'), waveform_similarity_matrix)
+    np.save(os.path.join(output_folder, 'waveform_lag_samples.npy'), waveform_lags)
     np.save(os.path.join(output_folder, 'ISI_similarity_matrix.npy'), isi_similarity_matrix)
     np.save(os.path.join(output_folder, 'AutoCorr_similarity_matrix.npy'), auto_corr_similarity_matrix)
     np.save(os.path.join(output_folder, 'PETH_similarity_matrix.npy'), peth_similarity_matrix)

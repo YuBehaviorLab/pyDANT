@@ -15,6 +15,8 @@
     
     // parameters for waveform correction
     "waveformCorrection":{
+        "bad_channel_mode": "repair", // Pre-tracking screening. "check" reports only, "off" skips the screen.
+        "max_lag_samples": 2, // Search one lag shared by all sites. Set to 0 for full-length zero-lag Pearson r.
         "n_nearest_channels": 38, // number of channels used for similarity calculation
         "linear_correction": false, // whether to do linear correction on motion estimation
         "n_templates": 2, // number of templates used for waveform correction. Should be 1 or 2 

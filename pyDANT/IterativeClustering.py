@@ -57,7 +57,77 @@ def getNearbyPairs(max_distance, sessions, locations, motion=None):
 
     return idx_unit_pairs, session_pairs
 
-def computeWaveformSimilarityMatrix(user_settings, waveforms, channel_locations, channel_shanks=None):
+
+def waveformLagSamples(user_settings, n_samples=None):
+    """Maximum shared temporal shift in samples. Zero uses the entire trace at lag 0."""
+    lag = user_settings["waveformCorrection"].get("max_lag_samples", 2)
+    if (isinstance(lag, (bool, np.bool_)) or not isinstance(lag, (int, np.integer))
+            or not 0 <= lag <= np.iinfo(np.int16).max):
+        raise ValueError("waveformCorrection.max_lag_samples must be a nonnegative integer")
+    if n_samples is not None and n_samples - 2 * int(lag) < 2:
+        raise ValueError("max_lag_samples must leave at least two samples per site")
+    return int(lag)
+
+
+def _unit_vectors(waves, trim, shift):
+    """Center and normalize a stack of multichannel waveforms at one lag.
+
+    A positive shift moves the trace right. Slice time before flattening so
+    a sample can never wrap around or spill over to a neighboring channel.
+    """
+    stop = waves.shape[2] - trim - shift
+    v = waves[:, :, trim - shift:stop].reshape(len(waves), -1)
+    v = v - v.mean(axis=1, keepdims=True)
+    lengths = np.sqrt(np.einsum('ij,ij->i', v, v))
+    # A flat or unsupported window has no valid Pearson correlation.
+    lengths[lengths == 0] = np.nan
+    return v / lengths[:, None]
+
+
+def _better(r, shift, best, lag):
+    return (r > best) | ((r == best) & (np.abs(shift) < np.abs(lag)))
+
+
+def _compare_neighborhood(waves, channels, anchors, trim, scores, lags):
+    """Update a block of directed correlations, holding the earlier row fixed.
+
+    As in the audit, every lag has the same number of samples, and changing
+    the peak-centered neighborhood never changes the reference recording.
+    Restrict the working set instead of allocating a stack of N x N matrices.
+    """
+    n, _, samples = waves.shape
+    chunk = max(1, min(1024, 2_000_000 // (len(channels) * samples)))
+    shifts = [s for d in range(1, trim + 1) for s in (-d, d)]
+    for start in range(0, len(anchors), chunk):
+        ai = anchors[start:start + chunk]
+        a = waves[ai[:, None], channels]
+        fixed_a = _unit_vectors(a, trim, 0)
+        for j in range(0, n, chunk):
+            bi = np.arange(j, min(j + chunk, n))
+            b = waves[bi[:, None], channels]
+            fixed_b = _unit_vectors(b, trim, 0)
+            ix = np.ix_(ai, bi)
+            best, lag = scores[ix], lags[ix]
+            forward = ai[:, None] <= bi
+            need_forward, need_reverse = forward.any(), not forward.all()
+            for shift in [0] + shifts:
+                if shift == 0:
+                    r = fixed_a @ fixed_b.T
+                else:
+                    if need_forward:
+                        r = fixed_a @ _unit_vectors(b, trim, shift).T
+                    if need_reverse:
+                        reverse = _unit_vectors(a, trim, shift) @ fixed_b.T
+                        r = np.where(forward, r, reverse) if need_forward else reverse
+                update = _better(r, shift, best, lag)
+                best[update] = r[update]
+                lag[update] = shift
+            scores[ix], lags[ix] = best, lag
+
+
+
+def computeWaveformSimilarityMatrix(user_settings, waveforms, channel_locations,
+                                    channel_shanks=None, *, return_lags=False):
     """Compute waveform similarity using channel neighborhoods.
 
     Arguments:
@@ -68,10 +138,14 @@ def computeWaveformSimilarityMatrix(user_settings, waveforms, channel_locations,
           all channels are treated as a single shank.
 
     Outputs:
-        - waveform_similarity_matrix (ndarray): The waveform similarity matrix of the units
+        - Fisher-transformed similarity with infinite diagonal. By default,
+          search up to two samples in either direction. Set waveformCorrection
+          max_lag_samples to 0 to recover full-length zero-lag scoring.
+        - With return_lags=True, also return a signed shift matrix in samples.
     """
     # Get waveform features
     n_nearest_channels = user_settings['waveformCorrection']['n_nearest_channels']
+    trim = waveformLagSamples(user_settings, waveforms.shape[2])
     n_unit = waveforms.shape[0]
     n_channel = channel_locations.shape[0]
 
@@ -105,39 +179,36 @@ def computeWaveformSimilarityMatrix(user_settings, waveforms, channel_locations,
     idx_nearest_sorted = np.sort(idx_nearest, axis=1)
     idx_nearest_unique, idx_groups = np.unique(idx_nearest_sorted, axis=0, return_inverse=True)
 
-    # Compute the similarity matrix
-    waveform_similarity_matrix = np.zeros((n_unit, n_unit, n_templates))
-
+    # Keep the original maximum over the two neighborhoods and over
+    # spatial templates. A single temporal shift applies to all the sites.
+    scores = np.full((n_unit, n_unit), -np.inf)
+    lags = np.zeros((n_unit, n_unit), dtype=np.int16)
     for i_template in range(n_templates):
-        waveform_similarity_matrix_this = np.zeros((n_unit, n_unit))
-        ptt = np.squeeze(np.max(waveforms[:,:,:,i_template], axis=2) - np.min(waveforms[:,:,:,i_template], axis=2))
-        ch = np.argmax(ptt, axis=1)
+        waves = waveforms[:, :, :, i_template]
+        peaks = np.argmax(np.ptp(waves, axis=2), axis=1)
+        groups = idx_groups.ravel()[peaks]
+        for k in tqdm(np.unique(groups), desc='Computing waveform similarity'):
+            anchors = np.flatnonzero(groups == k)
+            _compare_neighborhood(waves, idx_nearest_unique[k], anchors, trim, scores, lags)
 
-        for k in tqdm(range(idx_nearest_unique.shape[0]), desc='Computing waveform similarity'):
-            idx_included = np.where(idx_groups == k)[0]
-            idx_units = np.where(np.isin(ch, idx_included))[0]
+    # Both directed estimates store the shift of the higher-index trace.
+    # Return the winning lag as the shift of column j relative to row i.
+    for i in range(n_unit - 1):
+        left, right = scores[i, i+1:], scores[i+1:, i]
+        a, b = lags[i, i+1:], lags[i+1:, i]
+        choose = _better(right, b, left, a)
+        left[choose] = right[choose]
+        a[choose] = b[choose]
+        right[:] = left
+        b[:] = -a
+    np.fill_diagonal(lags, 0)
+    scores[~np.isfinite(scores)] = 0
+    np.clip(scores, -np.tanh(6), np.tanh(6), out=scores)
+    np.arctanh(scores, out=scores)
+    np.fill_diagonal(scores, np.inf)
+    return (scores, lags) if return_lags else scores
 
-            if len(idx_units) == 0:
-                continue
-            
-            # The slice should be done twice to avoid indexing issues (different with MATLAB)
-            waveform_this = waveforms[:,:,:,i_template]
-            waveform_this = np.reshape(waveform_this[:,idx_nearest_unique[k,:],:], (n_unit, -1))
 
-            temp = corrcoef2(waveform_this[idx_units,:].T, waveform_this.T)
-            temp[np.isnan(temp)] = 0
-            temp = np.clip(temp, -np.tanh(6), np.tanh(6))
-            temp = np.arctanh(temp)
-            
-            waveform_similarity_matrix_this[idx_units,:] = temp
-        
-        waveform_similarity_matrix_this = np.max(np.stack((waveform_similarity_matrix_this, waveform_similarity_matrix_this.T), axis=2), axis=2)  
-        waveform_similarity_matrix[:,:,i_template] = waveform_similarity_matrix_this
-
-    waveform_similarity_matrix = np.max(waveform_similarity_matrix, axis=2)
-    np.fill_diagonal(waveform_similarity_matrix, np.inf)
-
-    return waveform_similarity_matrix
 
 def computeAllSimilarityMatrix(user_settings, waveforms, feature_names, unit_shanks=None):
     """Compute the similarity matrix of the units based on the similarity metrics.
@@ -178,9 +249,11 @@ def computeAllSimilarityMatrix(user_settings, waveforms, feature_names, unit_sha
 
     waveform_similarity_matrix = np.zeros((n_unit, n_unit))
     if 'Waveform' in feature_names:
-        waveform_similarity_matrix = computeWaveformSimilarityMatrix(
-            user_settings, waveforms, channel_locations, channel_shanks)
+        waveform_similarity_matrix, waveform_lags = computeWaveformSimilarityMatrix(
+            user_settings, waveforms, channel_locations, channel_shanks, return_lags=True)
         waveform_similarity_matrix[waveform_similarity_matrix > max_similarity] = max_similarity
+    else:
+        waveform_lags = np.zeros((n_unit, n_unit), dtype=np.int16)
 
     ISI_similarity_matrix = np.zeros((n_unit, n_unit))
     if 'ISI' in feature_names:
@@ -247,6 +320,7 @@ def computeAllSimilarityMatrix(user_settings, waveforms, feature_names, unit_sha
         PETH_similarity_matrix[PETH_similarity_matrix > max_similarity] = max_similarity
 
     np.save(os.path.join(output_folder, 'waveform_similarity_matrix.npy'), waveform_similarity_matrix)
+    np.save(os.path.join(output_folder, 'waveform_lag_samples.npy'), waveform_lags)
     np.save(os.path.join(output_folder, 'ISI_similarity_matrix.npy'), ISI_similarity_matrix)
     np.save(os.path.join(output_folder, 'AutoCorr_similarity_matrix.npy'), AutoCorr_similarity_matrix)
     np.save(os.path.join(output_folder, 'PETH_similarity_matrix.npy'), PETH_similarity_matrix)
